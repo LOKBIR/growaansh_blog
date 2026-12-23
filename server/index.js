@@ -8,7 +8,7 @@ import session from 'express-session';
 import pg from 'pg';
 
 const { Pool } = pg;
-const port = Number(process.env.API_PORT || 3001);
+const port = Number(process.env.PORT || process.env.API_PORT || 3001);
 const email = process.env.ADMIN_EMAIL?.trim().toLowerCase();
 const password = process.env.ADMIN_PASSWORD;
 const sessionSecret = process.env.SESSION_SECRET;
@@ -31,6 +31,7 @@ const pool = new Pool({
 });
 
 const app = express();
+app.set('trust proxy', 1);
 const PgSession = connectPgSimple(session);
 const cookieName = 'growaansh.sid';
 
@@ -840,8 +841,8 @@ const invokedDirectly =
 if (invokedDirectly) {
   bootstrap()
     .then(() => {
-      app.listen(port, '127.0.0.1', () => {
-        console.log(`Growaansh API listening on http://127.0.0.1:${port}`);
+      app.listen(port, () => {
+        console.log(`Growaansh API listening on port ${port}`);
       });
     })
     .catch(async (error) => {
