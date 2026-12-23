@@ -1,0 +1,845 @@
+import 'dotenv/config';
+import { readFile } from 'node:fs/promises';
+import bcrypt from 'bcryptjs';
+import connectPgSimple from 'connect-pg-simple';
+import express from 'express';
+import rateLimit from 'express-rate-limit';
+import session from 'express-session';
+import pg from 'pg';
+
+const { Pool } = pg;
+const port = Number(process.env.API_PORT || 3001);
+const email = process.env.ADMIN_EMAIL?.trim().toLowerCase();
+const password = process.env.ADMIN_PASSWORD;
+const sessionSecret = process.env.SESSION_SECRET;
+const databaseUrl = process.env.DATABASE_URL;
+const dummyPasswordHash = bcrypt.hash('invalid-admin-password', 12);
+
+if (!databaseUrl) throw new Error('DATABASE_URL must be set in .env.');
+if (!email || !email.includes('@')) throw new Error('ADMIN_EMAIL must be a valid email address.');
+if (!password || password.length < 12) {
+  throw new Error('ADMIN_PASSWORD must be at least 12 characters long.');
+}
+if (!sessionSecret || sessionSecret.length < 32) {
+  throw new Error('SESSION_SECRET must contain at least 32 characters.');
+}
+
+const pool = new Pool({
+  connectionString: databaseUrl,
+  connectionTimeoutMillis: 5000,
+});
+
+const app = express();
+const PgSession = connectPgSimple(session);
+const cookieName = 'growaansh.sid';
+
+app.disable('x-powered-by');
+
+const isProduction = process.env.NODE_ENV === 'production';
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+  const scriptSrc = isProduction
+    ? "'self'"
+    : "'self' 'unsafe-inline' 'unsafe-eval'";
+  res.setHeader(
+    'Content-Security-Policy',
+    [
+      "default-src 'self'",
+      `script-src ${scriptSrc}`,
+      "style-src 'self' 'unsafe-inline'",
+      "img-src 'self' data: blob: https:",
+      "media-src 'self' data: blob: https:",
+      "font-src 'self' data:",
+      "connect-src 'self' http://127.0.0.1:3001 http://localhost:3001 ws: wss:",
+      'frame-src https://www.google.com https://maps.google.com',
+      "frame-ancestors 'none'",
+      "base-uri 'self'",
+      "form-action 'self'",
+    ].join('; ')
+  );
+  next();
+});
+
+app.use(express.json({ limit: '100mb' }));
+app.use(
+  session({
+    name: cookieName,
+    store: new PgSession({
+      pool,
+      tableName: 'admin_sessions',
+      createTableIfMissing: false,
+    }),
+    secret: sessionSecret,
+    resave: false,
+    saveUninitialized: false,
+    cookie: {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: process.env.NODE_ENV === 'production',
+      maxAge: 8 * 60 * 60 * 1000,
+    },
+  })
+);
+
+const loginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many sign-in attempts. Try again later.' },
+});
+
+const publicWriteLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many requests. Please try again later.' },
+});
+
+const analyticsLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 300,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many analytics events. Please try again later.' },
+});
+
+const requireAdmin = (req, res, next) => {
+  if (!req.session.adminId || req.session.adminEmail !== email) {
+    return res.status(401).json({ error: 'Admin sign-in is required.' });
+  }
+  next();
+};
+
+const notifyAdmins = async ({ type, textEn, textNe }) => {
+  try {
+    await pool.query(
+      `INSERT INTO admin_notifications (type, text_en, text_ne)
+       VALUES ($1, $2, $3)`,
+      [type, textEn, textNe]
+    );
+  } catch (error) {
+    console.error('Unable to create admin notification:', error);
+  }
+};
+
+app.get('/api/health', (_req, res) => {
+  res.json({ status: 'ok' });
+});
+
+app.post('/api/contact', publicWriteLimiter, async (req, res, next) => {
+  const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
+  const email = typeof req.body?.email === 'string' ? req.body.email.trim() : '';
+  const phone = typeof req.body?.phone === 'string' ? req.body.phone.trim() : '';
+  const service = typeof req.body?.service === 'string' ? req.body.service.trim() : '';
+  const message = typeof req.body?.message === 'string' ? req.body.message.trim() : '';
+
+  if (!name || !email || !phone || !service) {
+    return res.status(400).json({ error: 'Name, email, phone, and service are required.' });
+  }
+
+  try {
+    const result = await pool.query(
+      `INSERT INTO contact_inquiries (name, email, phone, service, message)
+       VALUES ($1, $2, $3, $4, $5)
+       RETURNING id, name, email, phone, service, message, created_at`,
+      [name, email, phone, service, message]
+    );
+    await notifyAdmins({
+      type: 'inquiry',
+      textEn: `New inquiry received from ${name} (${service}).`,
+      textNe: `${name} बाट नयाँ सन्देश (${service}) प्राप्त भयो।`,
+    });
+    res.status(201).json({ inquiry: result.rows[0] });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.get('/api/admin/inquiries', requireAdmin, async (_req, res, next) => {
+  try {
+    const result = await pool.query(
+      `SELECT id, name, email, phone, service, message, status, priority,
+              follow_up_at, notes, is_read, created_at
+       FROM contact_inquiries
+       ORDER BY created_at DESC`
+    );
+    res.json({ inquiries: result.rows });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.post('/api/admin/inquiries', requireAdmin, async (req, res, next) => {
+  const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
+  const email = typeof req.body?.email === 'string' ? req.body.email.trim() : '';
+  const phone = typeof req.body?.phone === 'string' ? req.body.phone.trim() : '';
+  const service = typeof req.body?.service === 'string' ? req.body.service.trim() : '';
+  const message = typeof req.body?.message === 'string' ? req.body.message.trim() : '';
+  const status = typeof req.body?.status === 'string' ? req.body.status.trim() : 'New';
+  const priority = typeof req.body?.priority === 'string' ? req.body.priority.trim() : 'Medium';
+  const followUpAt = req.body?.followUpAt || null;
+  const notes = typeof req.body?.notes === 'string' ? req.body.notes.trim() : '';
+
+  if (!name || !email || !phone || !service) {
+    return res.status(400).json({ error: 'Name, email, phone, and service are required.' });
+  }
+
+  try {
+    const result = await pool.query(
+      `INSERT INTO contact_inquiries
+         (name, email, phone, service, message, status, priority, follow_up_at, notes)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+       RETURNING id, name, email, phone, service, message, status, priority,
+                 follow_up_at, notes, is_read, created_at`,
+      [name, email, phone, service, message, status, priority, followUpAt, notes]
+    );
+    res.status(201).json({ inquiry: result.rows[0] });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.patch('/api/admin/inquiries/:id/read', requireAdmin, async (req, res, next) => {
+  const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id) || id <= 0) {
+    return res.status(400).json({ error: 'A valid inquiry ID is required.' });
+  }
+
+  const isRead = req.body?.read;
+  if (typeof isRead !== 'boolean') {
+    return res.status(400).json({ error: 'Read status is required.' });
+  }
+
+  try {
+    const result = await pool.query(
+      `UPDATE contact_inquiries
+       SET is_read = $1,
+           status = CASE WHEN $1 AND status = 'New' THEN 'Contacted' ELSE status END
+       WHERE id = $2
+       RETURNING id, name, email, phone, service, message, status, priority,
+                 follow_up_at, notes, is_read, created_at`,
+      [isRead, id]
+    );
+    if (!result.rows[0]) return res.status(404).json({ error: 'Inquiry not found.' });
+    res.json({ inquiry: result.rows[0] });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.patch('/api/admin/inquiries/:id/crm', requireAdmin, async (req, res, next) => {
+  const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id) || id <= 0) {
+    return res.status(400).json({ error: 'A valid inquiry ID is required.' });
+  }
+
+  const status = typeof req.body?.status === 'string' ? req.body.status.trim() : '';
+  const priority = typeof req.body?.priority === 'string' ? req.body.priority.trim() : '';
+  const followUpAt = req.body?.followUpAt || null;
+  const notes = typeof req.body?.notes === 'string' ? req.body.notes.trim() : '';
+
+  if (!status || !priority) {
+    return res.status(400).json({ error: 'Status and priority are required.' });
+  }
+
+  try {
+    const result = await pool.query(
+      `UPDATE contact_inquiries
+       SET status = $1, priority = $2, follow_up_at = $3, notes = $4,
+           is_read = CASE WHEN $5 THEN TRUE ELSE is_read END
+       WHERE id = $6
+       RETURNING id, name, email, phone, service, message, status, priority,
+                 follow_up_at, notes, is_read, created_at`,
+      [status, priority, followUpAt, notes, status === 'Contacted', id]
+    );
+    if (!result.rows[0]) return res.status(404).json({ error: 'Inquiry not found.' });
+    res.json({ inquiry: result.rows[0] });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.delete('/api/admin/inquiries/:id', requireAdmin, async (req, res, next) => {
+  const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id) || id <= 0) {
+    return res.status(400).json({ error: 'A valid inquiry ID is required.' });
+  }
+
+  try {
+    const result = await pool.query('DELETE FROM contact_inquiries WHERE id = $1 RETURNING id', [id]);
+    if (!result.rows[0]) return res.status(404).json({ error: 'Inquiry not found.' });
+    res.status(204).end();
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.post('/api/newsletter', publicWriteLimiter, async (req, res, next) => {
+  const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+
+  if (!email || !email.includes('@')) {
+    return res.status(400).json({ error: 'A valid email address is required.' });
+  }
+
+  try {
+    const inserted = await pool.query(
+      `INSERT INTO newsletter_subscribers (email)
+       VALUES ($1)
+       ON CONFLICT (email) DO NOTHING
+       RETURNING id, email, created_at`,
+      [email]
+    );
+    let subscriber = inserted.rows[0];
+
+    if (!subscriber) {
+      const existing = await pool.query(
+        'SELECT id, email, created_at FROM newsletter_subscribers WHERE email = $1',
+        [email]
+      );
+      subscriber = existing.rows[0];
+    } else {
+      await notifyAdmins({
+        type: 'subscriber',
+        textEn: `New newsletter subscriber: ${email}.`,
+        textNe: `नयाँ न्युजलेटर सदस्य: ${email}।`,
+      });
+    }
+
+    res.status(inserted.rows[0] ? 201 : 200).json({ subscriber });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.get('/api/admin/subscribers', requireAdmin, async (_req, res, next) => {
+  try {
+    const result = await pool.query(
+      `SELECT id, email, created_at
+       FROM newsletter_subscribers
+       ORDER BY created_at DESC`
+    );
+    res.json({ subscribers: result.rows });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.get('/api/admin/notifications', requireAdmin, async (_req, res, next) => {
+  try {
+    const result = await pool.query(
+      `SELECT id, type, text_en, text_ne, is_read, created_at
+       FROM admin_notifications
+       ORDER BY created_at DESC
+       LIMIT 50`
+    );
+    res.json({ notifications: result.rows });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.patch('/api/admin/notifications/:id/read', requireAdmin, async (req, res, next) => {
+  const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id) || id <= 0) {
+    return res.status(400).json({ error: 'A valid notification ID is required.' });
+  }
+
+  try {
+    const result = await pool.query(
+      `UPDATE admin_notifications SET is_read = TRUE WHERE id = $1
+       RETURNING id, type, text_en, text_ne, is_read, created_at`,
+      [id]
+    );
+    if (!result.rows[0]) return res.status(404).json({ error: 'Notification not found.' });
+    res.json({ notification: result.rows[0] });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.post('/api/admin/notifications/read-all', requireAdmin, async (_req, res, next) => {
+  try {
+    await pool.query('UPDATE admin_notifications SET is_read = TRUE WHERE is_read = FALSE');
+    res.status(204).end();
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.get('/api/notices', async (_req, res, next) => {
+  try {
+    const result = await pool.query(
+      `SELECT id, title_en, title_ne, message_en, message_ne, is_active, created_at
+       FROM public_notices
+       WHERE is_active = TRUE
+       ORDER BY created_at DESC`
+    );
+    res.json({ notices: result.rows });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.get('/api/admin/notices', requireAdmin, async (_req, res, next) => {
+  try {
+    const result = await pool.query(
+      `SELECT id, title_en, title_ne, message_en, message_ne, is_active, created_at
+       FROM public_notices
+       ORDER BY created_at DESC`
+    );
+    res.json({ notices: result.rows });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.post('/api/admin/notices', requireAdmin, async (req, res, next) => {
+  const titleEn = typeof req.body?.titleEn === 'string' ? req.body.titleEn.trim() : '';
+  const titleNe = typeof req.body?.titleNe === 'string' ? req.body.titleNe.trim() : '';
+  const messageEn = typeof req.body?.messageEn === 'string' ? req.body.messageEn.trim() : '';
+  const messageNe = typeof req.body?.messageNe === 'string' ? req.body.messageNe.trim() : '';
+  const isActive = req.body?.isActive !== false;
+
+  if (!titleEn || !messageEn) {
+    return res.status(400).json({ error: 'Notice title and message are required.' });
+  }
+
+  try {
+    const result = await pool.query(
+      `INSERT INTO public_notices (title_en, title_ne, message_en, message_ne, is_active)
+       VALUES ($1, $2, $3, $4, $5)
+       RETURNING id, title_en, title_ne, message_en, message_ne, is_active, created_at`,
+      [titleEn, titleNe || titleEn, messageEn, messageNe || messageEn, isActive]
+    );
+    res.status(201).json({ notice: result.rows[0] });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.patch('/api/admin/notices/:id', requireAdmin, async (req, res, next) => {
+  const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id) || id <= 0) {
+    return res.status(400).json({ error: 'A valid notice ID is required.' });
+  }
+
+  const fields = [];
+  const values = [];
+  const setField = (column, value) => {
+    values.push(value);
+    fields.push(`${column} = $${values.length}`);
+  };
+
+  if (req.body?.titleEn !== undefined) {
+    const titleEn = typeof req.body.titleEn === 'string' ? req.body.titleEn.trim() : '';
+    if (!titleEn) return res.status(400).json({ error: 'Notice title cannot be empty.' });
+    setField('title_en', titleEn);
+  }
+  if (req.body?.titleNe !== undefined) {
+    setField('title_ne', typeof req.body.titleNe === 'string' ? req.body.titleNe.trim() : '');
+  }
+  if (req.body?.messageEn !== undefined) {
+    const messageEn = typeof req.body.messageEn === 'string' ? req.body.messageEn.trim() : '';
+    if (!messageEn) return res.status(400).json({ error: 'Notice message cannot be empty.' });
+    setField('message_en', messageEn);
+  }
+  if (req.body?.messageNe !== undefined) {
+    setField('message_ne', typeof req.body.messageNe === 'string' ? req.body.messageNe.trim() : '');
+  }
+  if (req.body?.isActive !== undefined) {
+    if (typeof req.body.isActive !== 'boolean') {
+      return res.status(400).json({ error: 'Notice status must be true or false.' });
+    }
+    setField('is_active', req.body.isActive);
+  }
+
+  if (fields.length === 0) {
+    return res.status(400).json({ error: 'Nothing to update.' });
+  }
+
+  try {
+    values.push(id);
+    const result = await pool.query(
+      `UPDATE public_notices SET ${fields.join(', ')} WHERE id = $${values.length}
+       RETURNING id, title_en, title_ne, message_en, message_ne, is_active, created_at`,
+      values
+    );
+    if (!result.rows[0]) return res.status(404).json({ error: 'Notice not found.' });
+    res.json({ notice: result.rows[0] });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.delete('/api/admin/notices/:id', requireAdmin, async (req, res, next) => {
+  const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id) || id <= 0) {
+    return res.status(400).json({ error: 'A valid notice ID is required.' });
+  }
+
+  try {
+    const result = await pool.query('DELETE FROM public_notices WHERE id = $1 RETURNING id', [id]);
+    if (!result.rows[0]) return res.status(404).json({ error: 'Notice not found.' });
+    res.status(204).end();
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.get('/api/auth/me', (req, res) => {
+  if (!req.session.adminId || req.session.adminEmail !== email) {
+    return res.json({ user: null });
+  }
+  res.json({ user: { email: req.session.adminEmail } });
+});
+
+app.post('/api/auth/login', loginLimiter, async (req, res, next) => {
+  const loginEmail = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+  const loginPassword = typeof req.body?.password === 'string' ? req.body.password : '';
+
+  if (!loginEmail || !loginPassword) {
+    return res.status(400).json({ error: 'Email and password are required.' });
+  }
+
+  try {
+    const result = await pool.query(
+      'SELECT id, email, password_hash FROM admin_users WHERE email = $1 AND email = $2',
+      [loginEmail, email]
+    );
+    const admin = result.rows[0];
+    const matchesPassword = await bcrypt.compare(
+      loginPassword,
+      admin?.password_hash || (await dummyPasswordHash)
+    );
+
+    if (!admin || !matchesPassword) {
+      return res.status(401).json({ error: 'The email or password is incorrect.' });
+    }
+
+    await new Promise((resolve, reject) => {
+      req.session.regenerate((error) => (error ? reject(error) : resolve()));
+    });
+    req.session.adminId = admin.id;
+    req.session.adminEmail = admin.email;
+    await new Promise((resolve, reject) => {
+      req.session.save((error) => (error ? reject(error) : resolve()));
+    });
+
+    res.json({ user: { email: admin.email } });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.post('/api/auth/logout', (req, res, next) => {
+  if (!req.session) {
+    res.clearCookie(cookieName, { path: '/' });
+    return res.status(204).end();
+  }
+
+  req.session.destroy((error) => {
+    if (error) return next(error);
+    res.clearCookie(cookieName, { path: '/' });
+    res.status(204).end();
+  });
+});
+
+app.get('/api/admin/content', requireAdmin, async (_req, res, next) => {
+  try {
+    const result = await pool.query('SELECT content FROM site_content WHERE id = 1');
+    res.json({ content: result.rows[0]?.content || null });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.put('/api/admin/content', requireAdmin, async (req, res, next) => {
+  const content = req.body?.content;
+  const requiredKeys = [
+    'heroContent',
+    'services',
+    'blogs',
+    'aboutContent',
+    'teamMembers',
+    'gallery',
+    'contactContent',
+    'landingMeta',
+  ];
+
+  if (
+    !content ||
+    typeof content !== 'object' ||
+    Array.isArray(content) ||
+    !requiredKeys.every((key) => Object.hasOwn(content, key)) ||
+    !Array.isArray(content.services) ||
+    !Array.isArray(content.blogs) ||
+    !Array.isArray(content.gallery) ||
+    !Array.isArray(content.teamMembers)
+  ) {
+    return res.status(400).json({ error: 'The submitted site content has an invalid shape.' });
+  }
+
+  try {
+    await pool.query(
+      `INSERT INTO site_content (id, content)
+       VALUES (1, $1::jsonb)
+       ON CONFLICT (id)
+       DO UPDATE SET content = EXCLUDED.content, updated_at = NOW()`,
+      [JSON.stringify(content)]
+    );
+    res.json({ saved: true });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.get('/api/content', async (_req, res, next) => {
+  try {
+    const result = await pool.query('SELECT content FROM site_content WHERE id = 1');
+    const content = result.rows[0]?.content;
+    if (content && typeof content === 'object' && !Array.isArray(content)) {
+      const { blogDrafts: _blogDrafts, ...publicContent } = content;
+      return res.json({ content: publicContent });
+    }
+    res.json({ content: content || null });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.post('/api/analytics/view', analyticsLimiter, async (req, res, next) => {
+  const page = typeof req.body?.page === 'string'
+    ? req.body.page.trim().toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 50)
+    : '';
+  const visitorKey = typeof req.body?.visitorKey === 'string'
+    ? req.body.visitorKey.trim().slice(0, 100)
+    : null;
+  const blogId = Number.isSafeInteger(Number(req.body?.blogId))
+    ? Number(req.body.blogId)
+    : null;
+  const title = typeof req.body?.title === 'string'
+    ? req.body.title.trim().slice(0, 160)
+    : null;
+
+  if (!page) {
+    return res.status(400).json({ error: 'Page is required.' });
+  }
+
+  try {
+    await pool.query(
+      'INSERT INTO page_views (page, visitor_key, blog_id, title) VALUES ($1, $2, $3, $4)',
+      [page, visitorKey || null, blogId, title || null]
+    );
+
+    const todayStart = new Date();
+    todayStart.setHours(0, 0, 0, 0);
+    const todayResult = await pool.query(
+      'SELECT COUNT(*)::int AS views FROM page_views WHERE viewed_at >= $1',
+      [todayStart]
+    );
+    const todayViews = todayResult.rows[0]?.views || 0;
+    if (todayViews > 0 && todayViews % 100 === 0) {
+      await notifyAdmins({
+        type: 'views',
+        textEn: `Website reached ${todayViews} page views today.`,
+        textNe: `वेबसाइटले आज ${todayViews} पेज भ्यू पुर्‍यायो।`,
+      });
+    }
+
+    res.status(204).end();
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.get('/api/admin/analytics/views', requireAdmin, async (_req, res, next) => {
+  try {
+    const [totals, recent] = await Promise.all([
+      pool.query(
+        `SELECT COUNT(*)::int AS total_views,
+                COUNT(DISTINCT visitor_key)::int AS total_visitors
+         FROM page_views`
+      ),
+      pool.query(
+        `SELECT viewed_at, visitor_key
+         FROM page_views
+         WHERE viewed_at >= NOW() - INTERVAL '8 days'`
+      ),
+    ]);
+
+    const dayKey = (date) => {
+      const year = date.getFullYear();
+      const month = String(date.getMonth() + 1).padStart(2, '0');
+      const day = String(date.getDate()).padStart(2, '0');
+      return `${year}-${month}-${day}`;
+    };
+
+    const days = [];
+    for (let index = 6; index >= 0; index -= 1) {
+      const date = new Date();
+      date.setDate(date.getDate() - index);
+      days.push({
+        key: dayKey(date),
+        day: date.toLocaleDateString('en-US', { weekday: 'short' }),
+        views: 0,
+        visitors: new Set(),
+      });
+    }
+    const dayMap = new Map(days.map((item) => [item.key, item]));
+    const weekVisitorKeys = new Set();
+
+    for (const row of recent.rows) {
+      const viewedAt = row.viewed_at instanceof Date ? row.viewed_at : new Date(row.viewed_at);
+      const day = dayMap.get(dayKey(viewedAt));
+      if (!day) continue;
+      day.views += 1;
+      if (row.visitor_key) {
+        day.visitors.add(row.visitor_key);
+        weekVisitorKeys.add(row.visitor_key);
+      }
+    }
+
+    const today = days[days.length - 1];
+    res.json({
+      todayViews: today.views,
+      todayVisitors: today.visitors.size,
+      weekViews: days.reduce((sum, day) => sum + day.views, 0),
+      weekVisitors: weekVisitorKeys.size,
+      totalViews: totals.rows[0]?.total_views || 0,
+      totalVisitors: totals.rows[0]?.total_visitors || 0,
+      days: days.map((day) => ({
+        day: day.day,
+        views: day.views,
+        visitors: day.visitors.size,
+      })),
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.get('/api/admin/analytics/blogs', requireAdmin, async (req, res, next) => {
+  try {
+    const dateParam = typeof req.query?.date === 'string' ? req.query.date.trim() : '';
+    const isValidDate = /^\d{4}-\d{2}-\d{2}$/.test(dateParam);
+    const daysParam = Number(req.query?.days);
+    const days = isValidDate ? 0 : [0, 1, 7, 30].includes(daysParam) ? daysParam : 7;
+
+    let since = null;
+    let until = null;
+    if (isValidDate) {
+      since = new Date(`${dateParam}T00:00:00.000Z`);
+      until = new Date(since.getTime() + 24 * 60 * 60 * 1000);
+      if (Number.isNaN(since.getTime())) {
+        since = null;
+        until = null;
+      }
+    } else if (days > 0) {
+      since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+    }
+
+    const [rowsResult, totalsResult] = await Promise.all([
+      pool.query(
+        `SELECT blog_id,
+                MAX(title) AS title,
+                COUNT(*)::int AS views,
+                COUNT(DISTINCT visitor_key)::int AS readers,
+                MIN(viewed_at) AS first_view,
+                MAX(viewed_at) AS last_view
+         FROM page_views
+         WHERE page = 'blog' AND blog_id IS NOT NULL
+           AND ($1::timestamptz IS NULL OR viewed_at >= $1)
+           AND ($2::timestamptz IS NULL OR viewed_at < $2)
+         GROUP BY blog_id
+         ORDER BY views DESC, last_view DESC`,
+        [since, until]
+      ),
+      pool.query(
+        `SELECT COUNT(*)::int AS views,
+                COUNT(DISTINCT visitor_key)::int AS readers
+         FROM page_views
+         WHERE page = 'blog' AND blog_id IS NOT NULL
+           AND ($1::timestamptz IS NULL OR viewed_at >= $1)
+           AND ($2::timestamptz IS NULL OR viewed_at < $2)`,
+        [since, until]
+      ),
+    ]);
+
+    res.json({
+      days,
+      date: isValidDate ? dateParam : null,
+      totalViews: totalsResult.rows[0]?.views || 0,
+      totalReaders: totalsResult.rows[0]?.readers || 0,
+      blogs: rowsResult.rows.map((row) => ({
+        blogId: Number(row.blog_id),
+        title: row.title || 'Untitled blog',
+        views: row.views,
+        readers: row.readers,
+        firstView: row.first_view,
+        lastView: row.last_view,
+      })),
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.use('/api', (_req, res) => {
+  res.status(404).json({ error: 'API route not found.' });
+});
+
+app.use((error, _req, res, _next) => {
+  console.error('API request failed:', error);
+  res.status(500).json({ error: 'The server could not complete the request.' });
+});
+
+async function startServer() {
+  let connected = false;
+  for (let attempt = 1; attempt <= 20; attempt += 1) {
+    try {
+      await pool.query('SELECT 1');
+      connected = true;
+      break;
+    } catch (error) {
+      if (attempt === 20) throw error;
+      console.log(`Waiting for PostgreSQL (${attempt}/20)...`);
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+    }
+  }
+  if (!connected) throw new Error('PostgreSQL connection could not be established.');
+
+  const schema = await readFile(new URL('../db/schema.sql', import.meta.url), 'utf8');
+  await pool.query(schema);
+
+  const passwordHash = await bcrypt.hash(password, 12);
+  await pool.query(
+    `INSERT INTO admin_users (email, password_hash)
+     VALUES ($1, $2)
+     ON CONFLICT (email)
+     DO UPDATE SET password_hash = EXCLUDED.password_hash, updated_at = NOW()`,
+    [email, passwordHash]
+  );
+
+  app.listen(port, '127.0.0.1', () => {
+    console.log(`Growaansh API listening on http://127.0.0.1:${port}`);
+  });
+}
+
+startServer().catch(async (error) => {
+  console.error('Could not start the API. Check PostgreSQL and .env settings:', error);
+  await pool.end();
+  process.exitCode = 1;
+});
+
+for (const signal of ['SIGINT', 'SIGTERM']) {
+  process.on(signal, async () => {
+    await pool.end();
+    process.exit(0);
+  });
+}
