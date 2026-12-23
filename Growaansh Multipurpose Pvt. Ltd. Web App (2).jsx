@@ -402,7 +402,20 @@ const SocialLink = ({ name, url, label }) => {
 };
 
 function PublicNoticePage({ notice, isLoading, brandConfig = DEFAULT_BRAND_CONFIG }) {
-  const [lang, setLang] = useState('en');
+  const [lang, setLang] = useState(() => {
+    try {
+      return window.localStorage.getItem('growaansh_lang') === 'ne' ? 'ne' : 'en';
+    } catch {
+      return 'en';
+    }
+  });
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('growaansh_lang', lang);
+    } catch {
+      // storage unavailable
+    }
+  }, [lang]);
   const isNepali = lang === 'ne';
   const title = notice
     ? (isNepali ? notice.title_ne : notice.title_en) || notice.title_en
@@ -508,7 +521,20 @@ function PublicNoticePage({ notice, isLoading, brandConfig = DEFAULT_BRAND_CONFI
 }
 
 function PublicBlogPage({ blog, isLoading, brandConfig = DEFAULT_BRAND_CONFIG }) {
-  const [lang, setLang] = useState('en');
+  const [lang, setLang] = useState(() => {
+    try {
+      return window.localStorage.getItem('growaansh_lang') === 'ne' ? 'ne' : 'en';
+    } catch {
+      return 'en';
+    }
+  });
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('growaansh_lang', lang);
+    } catch {
+      // storage unavailable
+    }
+  }, [lang]);
   const isNepali = lang === 'ne';
   const title = blog
     ? (isNepali ? blog.titleNe : blog.titleEn) || blog.titleEn
@@ -1273,10 +1299,31 @@ const getInitialBlogs = () => {
 // ============================================================================
 export default function App() {
   const [activePage, setActivePage] = useState('home'); // 'home' | 'about' | 'services' | 'blogs' | 'gallery' | 'contact' | 'admin'
-  const [lang, setLang] = useState('en'); // 'en' | 'ne'
-  const [isDark, setIsDark] = useState(false);
+  const [lang, setLang] = useState(() => {
+    try {
+      return window.localStorage.getItem('growaansh_lang') === 'ne' ? 'ne' : 'en';
+    } catch {
+      return 'en';
+    }
+  }); // 'en' | 'ne'
+  const [isDark, setIsDark] = useState(() => {
+    try {
+      return window.localStorage.getItem('growaansh_theme') === 'dark';
+    } catch {
+      return false;
+    }
+  });
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [brandConfig, setBrandConfig] = useState(readBrandConfig);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('growaansh_theme', isDark ? 'dark' : 'light');
+      window.localStorage.setItem('growaansh_lang', lang);
+    } catch {
+      // storage unavailable
+    }
+  }, [isDark, lang]);
 
   // Blogs State (Interactive so Admin Panel can add/delete live posts)
   const [blogs, setBlogs] = useState(getInitialBlogs);
@@ -1536,6 +1583,16 @@ export default function App() {
         if (result.content) {
           setCmsContent(result.content);
           if (Array.isArray(result.content.blogs)) setBlogs(result.content.blogs);
+          if (
+            result.content.brandConfig &&
+            typeof result.content.brandConfig === 'object'
+          ) {
+            setBrandConfig({
+              ...DEFAULT_BRAND_CONFIG,
+              ...readBrandConfig(),
+              ...result.content.brandConfig,
+            });
+          }
         }
       } catch (error) {
         if (cancelled) return;

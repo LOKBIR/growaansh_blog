@@ -564,8 +564,20 @@ function BlogReaderAnalytics({
 // ============================================================================
 export default function AdminPanel({ onNavigateToLanding, onLogout }) {
   const [activeTab, setActiveTab] = useState('dashboard');
-  const [isDark, setIsDark] = useState(false);
-  const [lang, setLang] = useState('en');
+  const [isDark, setIsDark] = useState(() => {
+    try {
+      return window.localStorage.getItem('growaansh_theme') === 'dark';
+    } catch {
+      return false;
+    }
+  });
+  const [lang, setLang] = useState(() => {
+    try {
+      return window.localStorage.getItem('growaansh_lang') === 'ne' ? 'ne' : 'en';
+    } catch {
+      return 'en';
+    }
+  });
   const [sideOpen, setSideOpen] = useState(false);
   const [toast, setToast] = useState('');
   const [now, setNow] = useState(() => new Date());
@@ -645,6 +657,15 @@ export default function AdminPanel({ onNavigateToLanding, onLogout }) {
   useEffect(() => {
     persistBrandConfig(brandConfig);
   }, [brandConfig]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('growaansh_theme', isDark ? 'dark' : 'light');
+      window.localStorage.setItem('growaansh_lang', lang);
+    } catch {
+      // storage unavailable
+    }
+  }, [isDark, lang]);
 
   // Editor & Content Management State
   const [blogs, setBlogs] = useState(INITIAL_BLOGS);
@@ -911,6 +932,7 @@ export default function AdminPanel({ onNavigateToLanding, onLogout }) {
       gallery,
       contactContent: nextContact,
       landingMeta: nextMeta,
+      brandConfig,
     };
   };
 
@@ -2102,6 +2124,9 @@ export default function AdminPanel({ onNavigateToLanding, onLogout }) {
           if (content.landingMeta && typeof content.landingMeta === 'object') {
             setLandingMeta((current) => ({ ...current, ...content.landingMeta }));
           }
+          if (content.brandConfig && typeof content.brandConfig === 'object') {
+            setBrandConfig((current) => ({ ...current, ...content.brandConfig }));
+          }
         }
         setContentLoadState('loaded');
         setContentSaveState('idle');
@@ -2311,6 +2336,7 @@ export default function AdminPanel({ onNavigateToLanding, onLogout }) {
       gallery,
       contactContent,
       landingMeta,
+      brandConfig,
     };
     setContentSaveState('saving');
     const timer = setTimeout(async () => {
@@ -2338,6 +2364,7 @@ export default function AdminPanel({ onNavigateToLanding, onLogout }) {
     aboutContent,
     blogDrafts,
     blogs,
+    brandConfig,
     contactContent,
     contentLoadState,
     gallery,
