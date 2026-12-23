@@ -87,9 +87,37 @@ app.use(
   })
 );
 
+const SESSION_IDLE_MS = 10 * 60 * 1000;
+const SESSION_POLLING_PATH = /^\/api\/admin\/(notifications|analytics)(\/|$|\?)/;
+
+app.use((req, res, next) => {
+  const currentSession = req.session;
+  if (!currentSession?.adminId) return next();
+
+  const now = Date.now();
+  const lastActive =
+    typeof currentSession.lastActive === 'number' ? currentSession.lastActive : now;
+
+  if (now - lastActive > SESSION_IDLE_MS) {
+    return currentSession.destroy(() => {
+      res.clearCookie(cookieName, { path: '/' });
+      if (req.path.startsWith('/api/')) {
+        return res.status(401).json({ error: 'Your admin session expired. Please sign in again.' });
+      }
+      next();
+    });
+  }
+
+  if (!SESSION_POLLING_PATH.test(req.path)) {
+    currentSession.lastActive = now;
+    currentSession.cookie.maxAge = SESSION_IDLE_MS;
+  }
+  next();
+});
+
 const loginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  limit: 10,
+  limit: 50,
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: 'Too many sign-in attempts. Try again later.' },
@@ -494,6 +522,87 @@ app.delete('/api/admin/notices/:id', requireAdmin, async (req, res, next) => {
   }
 });
 
+const MAX_LOGIN_ATTEMPTS = 10;
+const LOGIN_LOCK_MS = 5 * 60 * 1000;
+const CAPTCHA_TTL_MS = 5 * 60 * 1000;
+const loginAttempts = new Map();
+
+const CAPTCHA_WORDS = [
+  'apple', 'bridge', 'cloud', 'delta', 'eagle', 'flame', 'grape', 'harbor',
+  'ivory', 'jungle', 'karma', 'lemon', 'magnet', 'nectar', 'ocean', 'planet',
+  'quartz', 'river', 'solar', 'tiger', 'umbra', 'velvet', 'willow', 'xenon',
+  'yonder', 'zephyr', 'anchor', 'beacon', 'cobalt', 'dragon', 'emerald', 'falcon',
+  'glacier', 'hazel', 'indigo', 'jasper', 'kestrel', 'lagoon', 'meadow', 'nomad',
+];
+
+const randomInt = (min, max) => min + Math.floor(Math.random() * (max - min + 1));
+
+const escapeXml = (value) =>
+  String(value).replace(/[&<>"']/g, (char) => {
+    const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' };
+    return entities[char];
+  });
+
+const renderCaptchaSvg = (word) => {
+  const width = 300;
+  const height = 72;
+  const colors = ['#0056B3', '#128a3c', '#6d28d9', '#b45309', '#be123c', '#0e7490'];
+  const parts = [
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`,
+    `<rect width="${width}" height="${height}" fill="#f8fafc"/>`,
+  ];
+
+  for (let i = 0; i < 4; i += 1) {
+    parts.push(
+      `<path d="M ${randomInt(0, 60)} ${randomInt(10, height - 10)} C ${randomInt(60, 140)} ${randomInt(0, height)} ${randomInt(120, 200)} ${randomInt(0, height)} ${randomInt(200, width)} ${randomInt(10, height - 10)}" stroke="${colors[randomInt(0, colors.length - 1)]}" stroke-width="1.5" fill="none" opacity="0.35"/>`
+    );
+  }
+  for (let i = 0; i < 24; i += 1) {
+    parts.push(
+      `<circle cx="${randomInt(4, width - 4)}" cy="${randomInt(4, height - 4)}" r="${(Math.random() * 1.8 + 0.6).toFixed(1)}" fill="${colors[randomInt(0, colors.length - 1)]}" opacity="0.3"/>`
+    );
+  }
+
+  const startX = 26;
+  const step = (width - 56) / Math.max(word.length - 1, 1);
+  [...word].forEach((char, index) => {
+    parts.push(
+      `<text x="${(startX + index * step).toFixed(1)}" y="${randomInt(46, 56)}" font-family="Verdana, Geneva, sans-serif" font-size="${randomInt(30, 38)}" font-weight="bold" fill="${colors[randomInt(0, colors.length - 1)]}" opacity="0.9" transform="rotate(${randomInt(-24, 24)} ${(startX + index * step).toFixed(1)} 50)">${escapeXml(char)}</text>`
+    );
+  });
+
+  parts.push('</svg>');
+  return parts.join('');
+};
+
+const recordFailedLogin = (clientIp) => {
+  const attempt = loginAttempts.get(clientIp) || { count: 0, lockedUntil: 0 };
+  attempt.count += 1;
+  if (attempt.count >= MAX_LOGIN_ATTEMPTS) {
+    attempt.count = 0;
+    attempt.lockedUntil = Date.now() + LOGIN_LOCK_MS;
+  }
+  loginAttempts.set(clientIp, attempt);
+  if (loginAttempts.size > 10000) {
+    const now = Date.now();
+    for (const [ip, entry] of loginAttempts) {
+      if (!entry.lockedUntil || entry.lockedUntil < now) loginAttempts.delete(ip);
+    }
+  }
+  return attempt.lockedUntil > Date.now();
+};
+
+app.get('/api/auth/captcha.svg', (req, res) => {
+  const word = CAPTCHA_WORDS[randomInt(0, CAPTCHA_WORDS.length - 1)];
+  const answer = `${word}${randomInt(10, 99)}`;
+  req.session.captcha = { answer, expiresAt: Date.now() + CAPTCHA_TTL_MS };
+  res.set({
+    'Content-Type': 'image/svg+xml',
+    'Cache-Control': 'no-store, no-cache, must-revalidate',
+  });
+  res.send(renderCaptchaSvg(answer));
+});
+
 app.get('/api/auth/me', (req, res) => {
   if (!req.session.adminId || req.session.adminEmail !== email) {
     return res.json({ user: null });
@@ -502,6 +611,28 @@ app.get('/api/auth/me', (req, res) => {
 });
 
 app.post('/api/auth/login', loginLimiter, async (req, res, next) => {
+  const clientIp = req.ip || 'unknown';
+  const attempt = loginAttempts.get(clientIp);
+  if (attempt?.lockedUntil && attempt.lockedUntil > Date.now()) {
+    const retryAfter = Math.ceil((attempt.lockedUntil - Date.now()) / 1000);
+    res.set('Retry-After', String(retryAfter));
+    return res.status(429).json({
+      error: 'Too many failed sign-in attempts. This account is locked for 5 minutes.',
+    });
+  }
+
+  const captcha = req.session?.captcha;
+  const captchaAnswer =
+    typeof req.body?.captchaAnswer === 'string' ? req.body.captchaAnswer.trim() : '';
+  if (
+    !captcha ||
+    captcha.expiresAt < Date.now() ||
+    captchaAnswer.toLowerCase() !== captcha.answer
+  ) {
+    return res.status(400).json({ error: 'Incorrect or expired captcha answer.' });
+  }
+  delete req.session.captcha;
+
   const loginEmail = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
   const loginPassword = typeof req.body?.password === 'string' ? req.body.password : '';
 
@@ -521,8 +652,15 @@ app.post('/api/auth/login', loginLimiter, async (req, res, next) => {
     );
 
     if (!admin || !matchesPassword) {
+      if (recordFailedLogin(clientIp)) {
+        return res.status(429).json({
+          error: 'Too many failed sign-in attempts. This account is locked for 5 minutes.',
+        });
+      }
       return res.status(401).json({ error: 'The email or password is incorrect.' });
     }
+
+    loginAttempts.delete(clientIp);
 
     await new Promise((resolve, reject) => {
       req.session.regenerate((error) => (error ? reject(error) : resolve()));

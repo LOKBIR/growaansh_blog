@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { AlertCircle, Eye, EyeOff, Lock, LogIn, Mail } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { AlertCircle, ArrowLeft, Eye, EyeOff, Lock, Mail, RefreshCw, ShieldCheck } from 'lucide-react';
 import { GrowaanshLogo } from '../Fix Compilation Error in AdminPanel.jsx';
 
 export default function AdminLogin({
@@ -13,6 +13,17 @@ export default function AdminLogin({
   const [passwordVisible, setPasswordVisible] = useState(false);
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [captchaKey, setCaptchaKey] = useState(0);
+  const [captchaAnswer, setCaptchaAnswer] = useState('');
+
+  const refreshCaptcha = useCallback(() => {
+    setCaptchaKey((key) => key + 1);
+    setCaptchaAnswer('');
+  }, []);
+
+  useEffect(() => {
+    refreshCaptcha();
+  }, [refreshCaptcha]);
 
   const handleSubmit = async (event) => {
     event.preventDefault();
@@ -24,7 +35,11 @@ export default function AdminLogin({
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: email.trim(), password }),
+        body: JSON.stringify({
+          email: email.trim(),
+          password,
+          captchaAnswer: captchaAnswer.trim(),
+        }),
       });
       let result;
       try {
@@ -45,6 +60,7 @@ export default function AdminLogin({
           ? signInError.message
           : 'Unable to reach the admin server. Check that the API and database are running.'
       );
+      refreshCaptcha();
     } finally {
       setIsSubmitting(false);
     }
@@ -68,7 +84,7 @@ export default function AdminLogin({
           <h1 className="mt-4 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
             Sign in to your account
           </h1>
-          <p className="mt-2 text-sm leading-relaxed text-slate-600 sm:text-base">
+          <p className="mt-2 text-sm leading-relaxed font-black text-[#0056B3] sm:text-base">
             Use the configured admin email and password to manage the Growaansh website.
           </p>
         </div>
@@ -138,20 +154,54 @@ export default function AdminLogin({
             </div>
           </div>
 
+          <div>
+            <label htmlFor="admin-captcha" className="mb-1.5 block text-sm font-semibold text-slate-800">
+              Security check
+            </label>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <img
+                src={`/api/auth/captcha.svg?v=${captchaKey}`}
+                alt="Captcha"
+                className="h-16 w-[300px] shrink-0 rounded-xl border border-slate-300 bg-slate-50"
+              />
+              <button
+                type="button"
+                onClick={refreshCaptcha}
+                aria-label="Generate a new captcha"
+                title="Generate a new captcha"
+                className="flex h-16 w-12 shrink-0 items-center justify-center rounded-xl border border-slate-300 bg-white text-slate-500 transition hover:border-[#0056B3] hover:text-[#0056B3]"
+              >
+                <RefreshCw className="h-5 w-5" />
+              </button>
+              <input
+                id="admin-captcha"
+                name="captchaAnswer"
+                type="text"
+                autoComplete="off"
+                required
+                value={captchaAnswer}
+                onChange={(event) => setCaptchaAnswer(event.target.value)}
+                placeholder="Type the word and numbers"
+                className="min-w-[180px] flex-1 rounded-xl border border-slate-300 bg-white px-5 py-3.5 text-lg text-slate-900 outline-none transition focus:border-[#0056B3] focus:ring-4 focus:ring-blue-100"
+              />
+            </div>
+          </div>
+
           <button
             type="submit"
             disabled={isSubmitting}
             className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#0056B3] px-5 py-3 text-base font-bold text-white shadow-lg shadow-blue-900/15 transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-55"
           >
-            <LogIn className="h-4 w-4" />
+            <ShieldCheck className="h-4 w-4" />
             {isSubmitting ? 'Signing in…' : 'Sign in'}
           </button>
         </form>
 
         <a
           href="/"
-          className="mt-6 block text-center text-sm font-semibold text-slate-600 transition hover:text-[#0056B3]"
+          className="group mt-6 flex items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-5 py-3 text-sm font-bold text-slate-700 transition-all duration-200 hover:-translate-y-0.5 hover:border-[#1DB954] hover:bg-[#1DB954] hover:text-white hover:shadow-lg hover:shadow-emerald-600/30"
         >
+          <ArrowLeft className="h-4 w-4 transition-transform duration-200 group-hover:-translate-x-1" />
           Return to Growaansh website
         </a>
       </section>

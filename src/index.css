@@ -92,10 +92,53 @@ body {
   animation: heroGradientShift 9s ease infinite;
 }
 
+@keyframes heroRainbowBlink {
+  0%,
+  100% {
+    opacity: 1;
+    filter: hue-rotate(0deg) brightness(1);
+  }
+  50% {
+    opacity: 0.55;
+    filter: hue-rotate(160deg) brightness(1.25);
+  }
+}
+
+@keyframes heroSway {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(-18px);
+  }
+  75% {
+    transform: translateX(18px);
+  }
+}
+
+.hero-rainbow-blink {
+  display: inline-block;
+  background: linear-gradient(90deg, #003d82, #128a3c, #6d28d9, #155e75, #003d82);
+  background-size: 300% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  animation:
+    heroGradientShift 9s ease infinite,
+    heroRainbowBlink 2.8s ease-in-out infinite,
+    heroSway 4.5s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .hero-gradient-text {
     animation: none;
     background-position: 0% 50%;
+  }
+  .hero-rainbow-blink {
+    animation: none;
+    opacity: 1;
+    filter: none;
+    transform: none;
   }
 }
 

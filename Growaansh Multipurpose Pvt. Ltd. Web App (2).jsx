@@ -2122,7 +2122,7 @@ export default function App() {
         {activePage === 'home' && (
           <div>
             {/* HERO SECTION */}
-            <section className="relative overflow-hidden py-14 sm:py-20 lg:py-24">
+            <section className="relative overflow-hidden py-10 sm:py-14 lg:py-20">
               {/* Decorative Brand Glows */}
               <div className="pointer-events-none absolute -top-24 -left-24 w-96 h-96 rounded-full bg-[#0056B3]/10 blur-3xl" />
               <div className="pointer-events-none absolute top-32 -right-24 w-96 h-96 rounded-full bg-[#1DB954]/10 blur-3xl" />
@@ -2167,7 +2167,7 @@ export default function App() {
                   {/* Left Text Column */}
                   <Reveal className="lg:col-span-7 space-y-6" delay={100}>
                     <div
-                      className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs lg:text-sm font-semibold border ${
+                      className={`inline-flex items-center gap-2.5 px-5 py-2 rounded-full text-sm lg:text-base font-bold border ${
                         isDark
                           ? 'bg-slate-900 border-slate-800 text-emerald-400'
                           : 'bg-blue-50/80 border-blue-200 text-[#0056B3]'
@@ -2179,12 +2179,12 @@ export default function App() {
 
                     <h1 className="text-3xl sm:text-5xl lg:text-[3.25rem] font-extrabold tracking-tight leading-[1.15]">
                       {t.hero.title1}{' '}
-                      <span className="hero-gradient-text">
+                      <span className="hero-gradient-text hero-rainbow-blink font-black">
                         {t.hero.titleHighlight}
                       </span>
                     </h1>
 
-                    <p className={`text-base lg:text-lg leading-relaxed max-w-2xl ${textMuted}`}>
+                    <p className="text-base lg:text-lg leading-relaxed max-w-2xl font-bold text-slate-900 dark:text-slate-100">
                       {t.hero.subtitle}
                     </p>
 
@@ -2232,7 +2232,7 @@ export default function App() {
                   {/* Right Interactive Showcase Dashboard Mockup */}
                   <Reveal className="lg:col-span-5" delay={220}>
                     <div
-                      className={`rounded-2xl border p-6 sm:p-8 shadow-xl relative ${
+                      className={`rounded-2xl border p-8 sm:p-10 shadow-xl relative ${
                         isDark
                           ? 'bg-slate-900 border-slate-800 shadow-black/40'
                           : 'bg-white border-slate-200/90 shadow-blue-900/5'
@@ -2677,11 +2677,11 @@ export default function App() {
           <section className="py-14 sm:py-20">
             <div className="site-container space-y-12">
               <div className="text-center max-w-2xl mx-auto">
-                <span className="text-xs font-extrabold uppercase tracking-widest text-[#1DB954]">
+                <span className="text-lg sm:text-xl lg:text-2xl font-extrabold uppercase tracking-widest text-[#1DB954]">
                   {t.servicesSection.tag}
                 </span>
                 <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold leading-tight mt-2">{t.servicesSection.title}</h1>
-                <p className={`mt-4 text-base lg:text-lg leading-relaxed ${textMuted}`}>
+                <p className="mt-4 text-base lg:text-lg leading-relaxed font-bold text-slate-950 dark:text-white">
                   {t.servicesSection.subtitle}
                 </p>
               </div>

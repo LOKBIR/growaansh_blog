@@ -29,11 +29,18 @@ A bilingual React + Express application for Growaansh Multipurpose Pvt. Ltd. It 
 - Delete-confirmation dialogs for inquiries, services, gallery items, and notices
 - Automatic image compression (resize + WebP) for uploaded photos
 - PostgreSQL persistence for all admin-managed content
+- Admin login protected by an image CAPTCHA (word + numbers, refreshable)
+- Brute-force protection: 10 failed passwords lock sign-in for 5 minutes
+- Admin sessions expire after 10 minutes of inactivity
+- HTTP security headers (CSP, X-Frame-Options, nosniff, Referrer-Policy,
+  Permissions-Policy, COOP)
+- Landing-page animations: floating bubbles, animated gradient headline,
+  count-up statistics, and scroll-reveal sections
 
 ## Project Structure
 
 - `src/App.jsx`: routes between the admin login and public landing page
-- `src/AdminLogin.jsx`: admin sign-in screen
+- `src/AdminLogin.jsx`: admin sign-in screen with CAPTCHA and lockout handling
 - `src/index.css`: global styles including blog/newspaper and notice rich-text
   rendering
 - `Fix Compilation Error in AdminPanel.jsx`: admin dashboard and content editor

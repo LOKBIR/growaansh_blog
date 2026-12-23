@@ -2221,6 +2221,10 @@ export default function AdminPanel({ onNavigateToLanding, onLogout }) {
     const loadViewStats = async () => {
       try {
         const response = await fetch('/api/admin/analytics/views', { credentials: 'same-origin' });
+        if (response.status === 401) {
+          if (typeof onLogout === 'function') await onLogout();
+          return;
+        }
         const result = await response.json();
         if (!response.ok) {
           throw new Error(result.error || 'Could not load page view analytics.');
@@ -2245,6 +2249,10 @@ export default function AdminPanel({ onNavigateToLanding, onLogout }) {
     const loadNotifications = async () => {
       try {
         const response = await fetch('/api/admin/notifications', { credentials: 'same-origin' });
+        if (response.status === 401) {
+          if (typeof onLogout === 'function') await onLogout();
+          return;
+        }
         const result = await response.json();
         if (!response.ok) {
           throw new Error(result.error || 'Could not load admin notifications.');
@@ -2634,22 +2642,6 @@ export default function AdminPanel({ onNavigateToLanding, onLogout }) {
 
             <button
               type="button"
-              onClick={handleLogout}
-              aria-label={lang === 'en' ? 'Log out' : 'लगआउट'}
-              className={`flex items-center gap-1.5 px-2.5 py-2 rounded-full border text-xs font-bold transition-all cursor-pointer ${
-                isDark
-                  ? 'bg-slate-900 border-slate-700 text-slate-200 hover:border-rose-400'
-                  : 'bg-slate-100 border-slate-300 text-slate-700 hover:border-rose-500'
-              }`}
-            >
-              <LogOut className="w-4 h-4" />
-              <span className="hidden sm:inline">
-                {lang === 'en' ? 'Log out' : 'लगआउट'}
-              </span>
-            </button>
-
-            <button
-              type="button"
               onClick={() => setIsDark(!isDark)}
               aria-label="Toggle Theme"
               className={`p-2 rounded-full border transition-all cursor-pointer ${
@@ -2659,6 +2651,22 @@ export default function AdminPanel({ onNavigateToLanding, onLogout }) {
               }`}
             >
               {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleLogout}
+              aria-label={lang === 'en' ? 'Log out' : 'लगआउट'}
+              className={`flex items-center gap-1.5 px-2.5 py-2 rounded-full border text-xs font-bold transition-all cursor-pointer ${
+                isDark
+                  ? 'bg-slate-900 border-slate-700 text-slate-200 hover:bg-[#1DB954] hover:border-[#1DB954] hover:text-slate-950'
+                  : 'bg-slate-100 border-slate-300 text-slate-700 hover:border-rose-500'
+              }`}
+            >
+              <LogOut className="w-4 h-4" />
+              <span className="hidden sm:inline">
+                {lang === 'en' ? 'Log out' : 'लगआउट'}
+              </span>
             </button>
           </div>
         </header>
