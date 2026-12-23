@@ -1797,7 +1797,7 @@ export default function AdminPanel({ onNavigateToLanding, onLogout }) {
     const file = event.target.files?.[0];
     if (!file) return;
     try {
-      const customLogoUrl = await readFileAsDataUrl(file);
+      const customLogoUrl = await readImageFileAsDataUrl(file);
       setBrandConfig((prev) => ({ ...prev, customLogoUrl }));
     } catch (error) {
       console.error('Unable to preview custom brand logo:', error);
