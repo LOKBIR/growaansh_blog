@@ -27,6 +27,7 @@ if (!sessionSecret || sessionSecret.length < 32) {
 const pool = new Pool({
   connectionString: databaseUrl,
   connectionTimeoutMillis: 5000,
+  max: Number(process.env.PGPOOL_MAX || 5),
 });
 
 const app = express();
@@ -799,7 +800,9 @@ app.use((error, _req, res, _next) => {
   res.status(500).json({ error: 'The server could not complete the request.' });
 });
 
-async function startServer() {
+export { app };
+
+export async function bootstrap() {
   let connected = false;
   for (let attempt = 1; attempt <= 20; attempt += 1) {
     try {
@@ -814,8 +817,12 @@ async function startServer() {
   }
   if (!connected) throw new Error('PostgreSQL connection could not be established.');
 
-  const schema = await readFile(new URL('../db/schema.sql', import.meta.url), 'utf8');
-  await pool.query(schema);
+  try {
+    const schema = await readFile(new URL('../db/schema.sql', import.meta.url), 'utf8');
+    await pool.query(schema);
+  } catch (error) {
+    console.warn('Schema bootstrap skipped (database may already be migrated):', error.message);
+  }
 
   const passwordHash = await bcrypt.hash(password, 12);
   await pool.query(
@@ -825,21 +832,30 @@ async function startServer() {
      DO UPDATE SET password_hash = EXCLUDED.password_hash, updated_at = NOW()`,
     [email, passwordHash]
   );
-
-  app.listen(port, '127.0.0.1', () => {
-    console.log(`Growaansh API listening on http://127.0.0.1:${port}`);
-  });
 }
 
-startServer().catch(async (error) => {
-  console.error('Could not start the API. Check PostgreSQL and .env settings:', error);
-  await pool.end();
-  process.exitCode = 1;
-});
+const invokedDirectly =
+  process.argv[1] && /server[\\/]index\.js$/.test(process.argv[1].replace(/\\/g, '/'));
 
-for (const signal of ['SIGINT', 'SIGTERM']) {
-  process.on(signal, async () => {
-    await pool.end();
-    process.exit(0);
-  });
+if (invokedDirectly) {
+  bootstrap()
+    .then(() => {
+      app.listen(port, '127.0.0.1', () => {
+        console.log(`Growaansh API listening on http://127.0.0.1:${port}`);
+      });
+    })
+    .catch(async (error) => {
+      console.error('Could not start the API. Check PostgreSQL and .env settings:', error);
+      await pool.end();
+      process.exitCode = 1;
+    });
+}
+
+if (invokedDirectly) {
+  for (const signal of ['SIGINT', 'SIGTERM']) {
+    process.on(signal, async () => {
+      await pool.end();
+      process.exit(0);
+    });
+  }
 }
