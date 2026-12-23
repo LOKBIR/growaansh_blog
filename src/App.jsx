@@ -62,7 +62,7 @@ function AdminRoute() {
     );
   }
 
-  const handleLogout = async () => {
+  const handleLogout = useCallback(async () => {
     const response = await fetch('/api/auth/logout', {
       method: 'POST',
       credentials: 'same-origin',
@@ -72,7 +72,7 @@ function AdminRoute() {
       throw new Error(result.error || 'Sign-out failed.');
     }
     setUser(null);
-  };
+  }, []);
 
   return <AdminPanel onLogout={handleLogout} />;
 }
