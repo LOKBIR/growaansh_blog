@@ -1194,11 +1194,22 @@ const BlogCover = ({ blog }) => {
   );
 };
 
-const ServiceMedia = ({ service, icon }) => (
+const DEFAULT_SERVICE_IMAGES = {
+  graphic: 'https://images.unsplash.com/photo-1561070791-2526d30994b5?auto=format&fit=crop&w=800&q=80',
+  marketing: 'https://images.unsplash.com/photo-1460925895917-afdab827c52f?auto=format&fit=crop&w=800&q=80',
+  events: 'https://images.unsplash.com/photo-1540575467063-178a50c2df87?auto=format&fit=crop&w=800&q=80',
+  web: 'https://images.unsplash.com/photo-1498050108023-c5249f4df085?auto=format&fit=crop&w=800&q=80',
+  media: 'https://images.unsplash.com/photo-1492691527719-9d1e07e534b4?auto=format&fit=crop&w=800&q=80',
+  speaking: 'https://images.unsplash.com/photo-1475721027785-f74eccf877e2?auto=format&fit=crop&w=800&q=80',
+};
+
+const ServiceMedia = ({ service, icon }) => {
+  const imageUrl = service.imageUrl || DEFAULT_SERVICE_IMAGES[service.id];
+  return (
   <div className="relative h-48 overflow-hidden">
-    {service.imageUrl ? (
+    {imageUrl ? (
       <img
-        src={service.imageUrl}
+        src={imageUrl}
         alt={service.title}
         className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
       />
@@ -1209,7 +1220,6 @@ const ServiceMedia = ({ service, icon }) => (
         } transition-transform duration-700 ease-out group-hover:scale-105`}
       />
     )}
-    <div className="absolute inset-0 bg-gradient-to-t from-slate-950/70 via-slate-950/10 to-transparent opacity-80 group-hover:opacity-100 transition-opacity duration-300" />
     <div className="absolute inset-x-0 bottom-0 flex items-center justify-between p-5 text-white">
       <span className="inline-flex items-center gap-2 rounded-full bg-black/30 px-3 py-1.5 text-xs font-bold backdrop-blur-sm">
         {icon}
@@ -1218,7 +1228,8 @@ const ServiceMedia = ({ service, icon }) => (
       <span className="h-2 w-2 rounded-full bg-[#1DB954] shadow-[0_0_12px_rgba(29,185,84,.9)] motion-safe:animate-pulse" />
     </div>
   </div>
-);
+  );
+};
 
 const GalleryMedia = ({ item, className = '' }) => {
   const mediaUrl =
@@ -1881,6 +1892,54 @@ export default function App() {
     };
   }, []);
 
+  // Handle Google sign-in redirect result (?auth=google_*)
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const authResult = params.get('auth');
+    if (!authResult) return;
+    params.delete('auth');
+    const remaining = params.toString();
+    window.history.replaceState(
+      null,
+      '',
+      `${window.location.pathname}${remaining ? `?${remaining}` : ''}${window.location.hash}`
+    );
+
+    if (authResult === 'google_success') {
+      fetch('/api/users/me', { credentials: 'same-origin' })
+        .then((res) => res.json())
+        .then((result) => {
+          if (!result?.user) return;
+          setAuthUser(result.user);
+          setContactForm((prev) => ({
+            ...prev,
+            name: result.user.name || prev.name,
+            email: result.user.email || prev.email,
+            phone: result.user.phone || prev.phone,
+          }));
+          showToast(
+            lang === 'en'
+              ? 'Signed in with Google successfully.'
+              : 'Google मार्फत सफलतापूर्वक लग इन भयो।'
+          );
+        })
+        .catch(() => {});
+    } else if (authResult === 'google_unconfigured') {
+      showToast(
+        lang === 'en'
+          ? 'Google sign-in is not configured on the server yet.'
+          : 'Google साइन इन अझै मा सेटअप भएको छैन।'
+      );
+    } else {
+      showToast(
+        lang === 'en'
+          ? 'Google sign-in failed or was cancelled. Please try again.'
+          : 'Google साइन इन असफल भयो वा रद्द गरियो। कृपया फेरि प्रयास गर्नुहोस्।'
+      );
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // Handle customer login / sign up
   const handleAuthSubmit = async (e) => {
     e.preventDefault();
@@ -2329,7 +2388,7 @@ export default function App() {
                   <button
                     type="submit"
                     disabled={authLoading}
-                    className="inline-flex items-center justify-center gap-2 w-full px-7 py-3 rounded-xl text-base font-bold text-slate-950 bg-[#1DB954] hover:bg-emerald-400 hover:-translate-y-0.5 hover:shadow-lg active:translate-y-0 shadow-md transition-all duration-300 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                    className="group/btn inline-flex items-center justify-center gap-2 w-full px-7 py-3 rounded-full text-base font-bold text-white bg-gradient-to-r from-[#0056B3] to-[#1DB954] hover:-translate-y-0.5 hover:shadow-xl hover:shadow-emerald-500/30 active:translate-y-0 shadow-lg shadow-blue-600/30 transition-all duration-300 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                   >
                     <span>
                       {authLoading
@@ -2338,6 +2397,9 @@ export default function App() {
                           ? lang === 'en' ? 'Create Account' : 'खाता सिर्जना गर्नुहोस्'
                           : lang === 'en' ? 'Login' : 'लग इन'}
                     </span>
+                    {!authLoading && (
+                      <ArrowRight className="w-4 h-4 transition-transform duration-300 group-hover/btn:translate-x-1" />
+                    )}
                   </button>
                 </form>
               </>
@@ -2441,8 +2503,11 @@ export default function App() {
               {/* Login / Sign Up CTA Button */}
               <button
                 onClick={() => setAuthModalOpen(true)}
-                className="hidden lg:inline-flex shrink-0 items-center gap-1.5 px-3 xl:px-4 py-2 rounded-lg text-base lg:text-[1.0625rem] xl:text-lg font-semibold leading-6 whitespace-nowrap text-white bg-[#0056B3] hover:bg-blue-700 shadow-sm transition-all cursor-pointer"
+                className="group hidden lg:inline-flex shrink-0 items-center gap-2 px-4 xl:px-5 py-2 rounded-full text-base lg:text-[1.0625rem] xl:text-lg font-bold leading-6 whitespace-nowrap text-white bg-gradient-to-r from-[#0056B3] to-[#1DB954] shadow-lg shadow-blue-600/30 hover:shadow-emerald-500/40 hover:-translate-y-0.5 transition-all duration-300 cursor-pointer"
               >
+                <span className="flex items-center justify-center w-7 h-7 rounded-full bg-white/15 backdrop-blur-sm">
+                  <User className="w-4 h-4" />
+                </span>
                 <span>
                   {authUser
                     ? authUser.name?.split(' ')[0] || authUser.email
@@ -2450,7 +2515,7 @@ export default function App() {
                       ? 'Login / Sign Up'
                       : 'लग इन / साइन अप'}
                 </span>
-                <ArrowRight className="w-4 h-4" />
+                <ArrowRight className="w-4 h-4 transition-transform duration-300 group-hover:translate-x-1" />
               </button>
 
               {/* Mobile Menu Button */}
@@ -2496,13 +2561,17 @@ export default function App() {
               <div className="pt-2 px-2">
                 <button
                   onClick={() => { setMobileMenuOpen(false); setAuthModalOpen(true); }}
-                  className="w-full min-w-0 py-2.5 px-3 rounded-lg text-base font-semibold leading-6 whitespace-normal break-words text-slate-950 bg-[#1DB954] hover:bg-emerald-400 transition-colors"
+                  className="group flex w-full min-w-0 items-center justify-center gap-2 py-2.5 px-3 rounded-full text-base font-bold leading-6 whitespace-normal break-words text-white bg-gradient-to-r from-[#0056B3] to-[#1DB954] shadow-lg shadow-blue-600/25 transition-all duration-300 cursor-pointer"
                 >
-                  {authUser
-                    ? authUser.name?.split(' ')[0] || authUser.email
-                    : lang === 'en'
-                      ? 'Login / Sign Up'
-                      : 'लग इन / साइन अप'}
+                  <User className="w-4 h-4 shrink-0" />
+                  <span>
+                    {authUser
+                      ? authUser.name?.split(' ')[0] || authUser.email
+                      : lang === 'en'
+                        ? 'Login / Sign Up'
+                        : 'लग इन / साइन अप'}
+                  </span>
+                  <ArrowRight className="w-4 h-4 shrink-0 transition-transform duration-300 group-hover:translate-x-1" />
                 </button>
               </div>
             </div>
@@ -2761,7 +2830,7 @@ export default function App() {
                         ? 'What Our Customers Say'
                         : 'हाम्रा ग्राहकहरूले के भन्छन्'}
                     </h2>
-                    <p className={`mt-4 text-base lg:text-lg leading-relaxed ${textMuted}`}>
+                    <p className="mt-4 text-base lg:text-lg leading-relaxed font-bold text-black dark:text-slate-100">
                       {lang === 'en'
                         ? 'Real feedback from businesses and events we have had the privilege to work with.'
                         : 'हामीसँग काम गर्ने व्यवसाय र कार्यक्रमहरूबाट वास्तविक प्रतिक्रिया।'}
@@ -3065,7 +3134,7 @@ export default function App() {
                   {t.servicesSection.tag}
                 </span>
                 <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold leading-tight mt-2">{t.servicesSection.title}</h1>
-                <p className="mt-4 text-base lg:text-lg leading-relaxed font-bold text-slate-950 dark:text-white">
+                <p className="mt-4 text-base lg:text-lg leading-relaxed font-bold text-[#0056B3] dark:text-blue-400">
                   {t.servicesSection.subtitle}
                 </p>
               </div>
@@ -3252,42 +3321,7 @@ export default function App() {
                 ))}
               </div>
 
-              <div className="relative">
-                <button
-                  type="button"
-                  aria-label={lang === 'en' ? 'Scroll gallery left' : 'ग्यालेरी बायाँ स्क्रोल गर्नुहोस्'}
-                  onClick={() => {
-                    const el = galleryScrollRef.current;
-                    el?.scrollBy({ left: -el.clientWidth * 0.9, behavior: 'smooth' });
-                  }}
-                  className={`absolute left-0 top-1/2 -translate-y-1/2 z-10 hidden sm:flex h-11 w-11 items-center justify-center rounded-full border shadow-lg transition-colors cursor-pointer ${
-                    isDark
-                      ? 'bg-slate-900 border-slate-700 text-white hover:bg-slate-800'
-                      : 'bg-white border-slate-200 text-slate-800 hover:bg-slate-50'
-                  }`}
-                >
-                  <ArrowLeft className="w-5 h-5" />
-                </button>
-                <button
-                  type="button"
-                  aria-label={lang === 'en' ? 'Scroll gallery right' : 'ग्यालेरी दायाँ स्क्रोल गर्नुहोस्'}
-                  onClick={() => {
-                    const el = galleryScrollRef.current;
-                    el?.scrollBy({ left: el.clientWidth * 0.9, behavior: 'smooth' });
-                  }}
-                  className={`absolute right-0 top-1/2 -translate-y-1/2 z-10 hidden sm:flex h-11 w-11 items-center justify-center rounded-full border shadow-lg transition-colors cursor-pointer ${
-                    isDark
-                      ? 'bg-slate-900 border-slate-700 text-white hover:bg-slate-800'
-                      : 'bg-white border-slate-200 text-slate-800 hover:bg-slate-50'
-                  }`}
-                >
-                  <ArrowRight className="w-5 h-5" />
-                </button>
-
-                <div
-                  ref={galleryScrollRef}
-                  className="flex gap-6 overflow-x-auto snap-x snap-mandatory pb-4 pt-1 [scrollbar-width:thin]"
-                >
+              <div className="grid grid-cols-2 gap-4 sm:gap-6">
                   {filteredGallery.map((item) => (
                     <div
                       key={item.id}
@@ -3301,9 +3335,9 @@ export default function App() {
                       role="button"
                       tabIndex={0}
                       aria-label={lang === 'en' ? item.titleEn : item.titleNe}
-                      className={`w-[88%] sm:w-[72%] lg:w-[58%] snap-center shrink-0 rounded-2xl border overflow-hidden cursor-pointer group shadow-xl hover:shadow-2xl transition-all duration-300 hover:-translate-y-1 ${bgCard}`}
+                      className={`w-full rounded-2xl border overflow-hidden cursor-pointer group shadow-xl hover:shadow-2xl transition-all duration-300 hover:-translate-y-1 ${bgCard}`}
                     >
-                      <div className="relative h-64 sm:h-80 overflow-hidden">
+                      <div className="relative h-48 sm:h-60 overflow-hidden">
                         <div className="w-full h-full transition-transform duration-500 ease-out group-hover:scale-110">
                           <GalleryMedia item={item} />
                         </div>
@@ -3314,8 +3348,8 @@ export default function App() {
                           <ExternalLink className="w-5 h-5 self-end opacity-80 group-hover:scale-110 transition-transform" />
                         </div>
                       </div>
-                      <div className="p-6 sm:p-8">
-                        <h3 className="font-bold text-2xl sm:text-3xl leading-snug">
+                      <div className="p-4 sm:p-5">
+                        <h3 className="font-bold text-base sm:text-lg leading-snug">
                           {lang === 'en'
                             ? item.subtitleEn || item.titleEn
                             : item.subtitleNe || item.titleNe}
@@ -3325,11 +3359,10 @@ export default function App() {
                   ))}
 
                   {filteredGallery.length === 0 && (
-                    <div className={`w-full rounded-2xl border border-dashed p-10 text-center ${textMuted}`}>
+                    <div className={`col-span-2 rounded-2xl border border-dashed p-10 text-center ${textMuted}`}>
                       {lang === 'en' ? 'No gallery items in this category.' : 'यस श्रेणीमा ग्यालेरी वस्तु छैन।'}
                     </div>
                   )}
-                </div>
               </div>
 
             </div>

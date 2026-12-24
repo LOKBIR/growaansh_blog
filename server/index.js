@@ -693,6 +693,7 @@ app.post('/api/auth/logout', (req, res, next) => {
 const googleClientId = process.env.GOOGLE_CLIENT_ID?.trim();
 const googleClientSecret = process.env.GOOGLE_CLIENT_SECRET?.trim();
 const publicBaseUrl = (process.env.PUBLIC_URL || `http://localhost:${port}`).replace(/\/+$/, '');
+const frontendBaseUrl = (process.env.FRONTEND_URL || 'http://localhost:5173').replace(/\/+$/, '');
 const googleRedirectUri = `${publicBaseUrl}/api/auth/google/callback`;
 
 const setCustomerSession = async (req, user) => {
@@ -809,9 +810,7 @@ app.post('/api/users/logout', (req, res, next) => {
 
 app.get('/api/auth/google', (req, res) => {
   if (!googleClientId || !googleClientSecret) {
-    return res.status(503).json({
-      error: 'Google sign-in is not configured yet. Please add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET to .env.',
-    });
+    return res.redirect(`${frontendBaseUrl}/?auth=google_unconfigured`);
   }
   const state = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`;
   req.session.googleOAuthState = state;
@@ -828,7 +827,7 @@ app.get('/api/auth/google', (req, res) => {
 });
 
 app.get('/api/auth/google/callback', async (req, res, next) => {
-  const fail = () => res.redirect('/?auth=google_failed');
+  const fail = () => res.redirect(`${frontendBaseUrl}/?auth=google_failed`);
   try {
     if (!googleClientId || !googleClientSecret) return fail();
     const { code, state } = req.query || {};
@@ -877,7 +876,7 @@ app.get('/api/auth/google/callback', async (req, res, next) => {
     }
 
     await setCustomerSession(req, { ...user, phone: user.phone || phone });
-    res.redirect('/?auth=google_success');
+    res.redirect(`${frontendBaseUrl}/?auth=google_success`);
   } catch (error) {
     next(error);
   }
