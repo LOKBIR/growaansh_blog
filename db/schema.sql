@@ -88,5 +88,7 @@ CREATE TABLE IF NOT EXISTS site_users (
   phone TEXT NOT NULL DEFAULT '',
   address TEXT NOT NULL DEFAULT '',
   password_hash TEXT NOT NULL,
+  password_reset_token TEXT,
+  password_reset_expires TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );

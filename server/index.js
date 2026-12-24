@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import crypto from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import bcrypt from 'bcryptjs';
 import connectPgSimple from 'connect-pg-simple';
@@ -603,6 +604,16 @@ app.get('/api/auth/captcha.svg', (req, res) => {
   res.send(renderCaptchaSvg(answer));
 });
 
+const verifyCaptchaAnswer = (req) => {
+  const captcha = req.session?.captcha;
+  const answer = typeof req.body?.captchaAnswer === 'string' ? req.body.captchaAnswer.trim() : '';
+  if (!captcha || captcha.expiresAt < Date.now() || answer.toLowerCase() !== captcha.answer) {
+    return false;
+  }
+  delete req.session.captcha;
+  return true;
+};
+
 app.get('/api/auth/me', (req, res) => {
   if (!req.session.adminId || req.session.adminEmail !== email) {
     return res.json({ user: null });
@@ -726,6 +737,9 @@ app.get('/api/users/me', (req, res) => {
 });
 
 app.post('/api/users/signup', publicWriteLimiter, async (req, res, next) => {
+  if (!verifyCaptchaAnswer(req)) {
+    return res.status(400).json({ error: 'Incorrect or expired captcha answer.' });
+  }
   const fullName = typeof req.body?.fullName === 'string' ? req.body.fullName.trim() : '';
   const userEmail = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
   const phone = typeof req.body?.phone === 'string' ? req.body.phone.trim() : '';
@@ -767,6 +781,9 @@ app.post('/api/users/signup', publicWriteLimiter, async (req, res, next) => {
 });
 
 app.post('/api/users/login', loginLimiter, async (req, res, next) => {
+  if (!verifyCaptchaAnswer(req)) {
+    return res.status(400).json({ error: 'Incorrect or expired captcha answer.' });
+  }
   const userEmail = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
   const plainPassword = typeof req.body?.password === 'string' ? req.body.password : '';
 
@@ -792,6 +809,78 @@ app.post('/api/users/login', loginLimiter, async (req, res, next) => {
     res.json({
       user: { name: user.full_name, email: user.email, phone: user.phone, address: user.address },
     });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.post('/api/users/forgot-password', publicWriteLimiter, async (req, res, next) => {
+  if (!verifyCaptchaAnswer(req)) {
+    return res.status(400).json({ error: 'Incorrect or expired captcha answer.' });
+  }
+  const userEmail = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(userEmail)) {
+    return res.status(400).json({ error: 'Please enter a valid email address.' });
+  }
+
+  try {
+    const result = await pool.query(
+      'SELECT id FROM site_users WHERE email = $1',
+      [userEmail]
+    );
+    const user = result.rows[0];
+    if (user) {
+      const token = crypto.randomBytes(32).toString('hex');
+      const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
+      await pool.query(
+        'UPDATE site_users SET password_reset_token = $1, password_reset_expires = $2 WHERE id = $3',
+        [token, expiresAt, user.id]
+      );
+      const resetUrl = `${frontendBaseUrl}/?reset=${token}`;
+      console.log(`Password reset link for ${userEmail}: ${resetUrl}`);
+      return res.json({
+        message: 'If an account exists for this email, a reset link has been sent.',
+        ...(process.env.NODE_ENV !== 'production' ? { resetUrl } : {}),
+      });
+    }
+    res.json({ message: 'If an account exists for this email, a reset link has been sent.' });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.post('/api/users/reset-password', publicWriteLimiter, async (req, res, next) => {
+  if (!verifyCaptchaAnswer(req)) {
+    return res.status(400).json({ error: 'Incorrect or expired captcha answer.' });
+  }
+  const token = typeof req.body?.token === 'string' ? req.body.token.trim() : '';
+  const plainPassword = typeof req.body?.password === 'string' ? req.body.password : '';
+
+  if (!token) {
+    return res.status(400).json({ error: 'Reset token is missing.' });
+  }
+  if (plainPassword.length < 8) {
+    return res.status(400).json({ error: 'Password must be at least 8 characters.' });
+  }
+
+  try {
+    const result = await pool.query(
+      `SELECT id FROM site_users
+       WHERE password_reset_token = $1 AND password_reset_expires > NOW()`,
+      [token]
+    );
+    const user = result.rows[0];
+    if (!user) {
+      return res.status(400).json({ error: 'This reset link is invalid or has expired.' });
+    }
+    const passwordHash = await bcrypt.hash(plainPassword, 12);
+    await pool.query(
+      `UPDATE site_users
+       SET password_hash = $1, password_reset_token = NULL, password_reset_expires = NULL
+       WHERE id = $2`,
+      [passwordHash, user.id]
+    );
+    res.json({ message: 'Password updated successfully. You can now log in.' });
   } catch (error) {
     next(error);
   }

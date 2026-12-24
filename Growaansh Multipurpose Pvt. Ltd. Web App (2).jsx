@@ -44,7 +44,8 @@ import {
   Video,
   Bell,
   Star,
-  Quote
+  Quote,
+  RefreshCw
 } from 'lucide-react';
 
 const ANALYTICS_VISITOR_KEY = 'growaansh_visitor_key';
@@ -280,30 +281,41 @@ const GrowaanshLogo = ({
   header = false,
   brandConfig = DEFAULT_BRAND_CONFIG,
 }) => {
-  const visualLogoSize = header ? Math.min(brandConfig.logoSize, 64) : brandConfig.logoSize;
+  const visualLogoSize = (header ? Math.min(brandConfig.logoSize, 64) : brandConfig.logoSize) * 1.2;
   const visualNameFontSize = header ? Math.min(brandConfig.nameFontSize, 24) : brandConfig.nameFontSize;
 
   return (
     <div className="flex items-center gap-1 sm:gap-3 select-none group">
       <div
-        className="relative flex items-center justify-center shrink-0 transition-transform duration-300 group-hover:scale-105"
-        style={{ width: visualLogoSize, height: visualLogoSize }}
+        className="relative flex items-center justify-center shrink-0 rounded-full border-2 transition-transform duration-300 group-hover:scale-105"
+        style={{
+          width: visualLogoSize,
+          height: visualLogoSize,
+          borderColor: brandConfig.primaryColor,
+          backgroundColor: '#ffffff',
+          boxShadow: `0 4px 14px ${brandConfig.primaryColor}40`,
+        }}
       >
-        {brandConfig.customLogoUrl ? (
-          <img
-            src={brandConfig.customLogoUrl}
-            alt={brandConfig.companyName}
-            className="w-full h-full object-contain"
-          />
-        ) : (
-          <svg viewBox="0 0 100 100" className="w-full h-full" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <rect x="14" y="12" width="72" height="17" rx="2" fill={brandConfig.primaryColor} />
-            <path
-              d="M14 37H32V56C32 67.598 41.402 77 53 77C62.8 77 71.03 70.28 73.35 61.2H50V44H86V56C86 76.4345 69.4345 93 49 93C29.67 93 14 77.33 14 58V37Z"
-              fill={brandConfig.secondaryColor}
+        <div
+          className="flex items-center justify-center"
+          style={{ width: '62%', height: '62%' }}
+        >
+          {brandConfig.customLogoUrl ? (
+            <img
+              src={brandConfig.customLogoUrl}
+              alt={brandConfig.companyName}
+              className="w-full h-full object-contain"
             />
-          </svg>
-        )}
+          ) : (
+            <svg viewBox="0 0 100 100" className="w-full h-full" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <rect x="14" y="12" width="72" height="17" rx="2" fill={brandConfig.primaryColor} />
+              <path
+                d="M14 37H32V56C32 67.598 41.402 77 53 77C62.8 77 71.03 70.28 73.35 61.2H50V44H86V56C86 76.4345 69.4345 93 49 93C29.67 93 14 77.33 14 58V37Z"
+                fill={brandConfig.secondaryColor}
+              />
+            </svg>
+          )}
+        </div>
       </div>
       <div className="flex flex-col leading-none min-w-0">
         <span
@@ -1449,6 +1461,21 @@ export default function App() {
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState('');
   const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [captchaKey, setCaptchaKey] = useState(0);
+  const [captchaAnswer, setCaptchaAnswer] = useState('');
+  const [resetToken, setResetToken] = useState('');
+  const [resetUrl, setResetUrl] = useState('');
+  const [authNotice, setAuthNotice] = useState('');
+
+  const refreshAuthCaptcha = useCallback(() => {
+    setCaptchaKey((key) => key + 1);
+    setCaptchaAnswer('');
+  }, []);
+
+  const openAuthModal = useCallback(() => {
+    refreshAuthCaptcha();
+    setAuthModalOpen(true);
+  }, [refreshAuthCaptcha]);
 
   // Admin Create Blog Form State
   const [newBlog, setNewBlog] = useState({
@@ -1940,6 +1967,27 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Handle password reset link (?reset=token)
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const token = params.get('reset');
+    if (!token) return;
+    params.delete('reset');
+    const remaining = params.toString();
+    window.history.replaceState(
+      null,
+      '',
+      `${window.location.pathname}${remaining ? `?${remaining}` : ''}${window.location.hash}`
+    );
+    setResetToken(token);
+    setAuthForm((prev) => ({ ...prev, password: '', confirmPassword: '' }));
+    setAuthMode('reset');
+    setAuthError('');
+    setAuthNotice('');
+    openAuthModal();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // Handle customer login / sign up
   const handleAuthSubmit = async (e) => {
     e.preventDefault();
@@ -1958,8 +2006,9 @@ export default function App() {
           phone: authForm.phone.trim(),
           address: authForm.address.trim(),
           password: authForm.password,
+          captchaAnswer: captchaAnswer.trim(),
         }
-      : { email: authForm.email.trim(), password: authForm.password };
+      : { email: authForm.email.trim(), password: authForm.password, captchaAnswer: captchaAnswer.trim() };
 
     try {
       const response = await fetch(isSignup ? '/api/users/signup' : '/api/users/login', {
@@ -1991,6 +2040,7 @@ export default function App() {
       );
     } catch (error) {
       setAuthError(error.message || 'Something went wrong. Please try again.');
+      refreshAuthCaptcha();
     } finally {
       setAuthLoading(false);
     }
@@ -1998,6 +2048,83 @@ export default function App() {
 
   const handleGoogleLogin = () => {
     window.location.assign('/api/auth/google');
+  };
+
+  const handleForgotSubmit = async (e) => {
+    e.preventDefault();
+    setAuthError('');
+    setAuthNotice('');
+    setResetUrl('');
+    setAuthLoading(true);
+    try {
+      const response = await fetch('/api/users/forgot-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({
+          email: authForm.email.trim(),
+          captchaAnswer: captchaAnswer.trim(),
+        }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(result.error || 'Could not process the request.');
+      }
+      setAuthNotice(
+        result.message ||
+          (lang === 'en'
+            ? 'If an account exists, a reset link has been sent.'
+            : 'खाता छ भने रिसेट लिङ्क पठाइएको छ।')
+      );
+      if (result.resetUrl) setResetUrl(result.resetUrl);
+      refreshAuthCaptcha();
+    } catch (error) {
+      setAuthError(error.message || 'Something went wrong. Please try again.');
+      refreshAuthCaptcha();
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  const handleResetSubmit = async (e) => {
+    e.preventDefault();
+    setAuthError('');
+    setAuthNotice('');
+    if (authForm.password !== authForm.confirmPassword) {
+      setAuthError(lang === 'en' ? 'Passwords do not match.' : 'पासवर्ड मिल्दैन।');
+      return;
+    }
+    setAuthLoading(true);
+    try {
+      const response = await fetch('/api/users/reset-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({
+          token: resetToken,
+          password: authForm.password,
+          captchaAnswer: captchaAnswer.trim(),
+        }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(result.error || 'Could not reset the password.');
+      }
+      setAuthForm({ fullName: '', email: '', phone: '', address: '', password: '', confirmPassword: '' });
+      setResetToken('');
+      setAuthMode('login');
+      setAuthNotice(
+        lang === 'en'
+          ? 'Password updated successfully. Please log in.'
+          : 'पासवर्ड सफलतापूर्वक अपडेट भयो। कृपया लग इन गर्नुहोस्।'
+      );
+      refreshAuthCaptcha();
+    } catch (error) {
+      setAuthError(error.message || 'Something went wrong. Please try again.');
+      refreshAuthCaptcha();
+    } finally {
+      setAuthLoading(false);
+    }
   };
 
   const handleUserLogout = async () => {
@@ -2138,6 +2265,47 @@ export default function App() {
     );
   }
 
+  const authCaptchaField = (
+    <div>
+      <label className="block text-xs font-bold uppercase tracking-wider mb-1.5">
+        {lang === 'en' ? 'Captcha' : 'क्याप्चा'} *
+      </label>
+      <div className="flex items-center gap-2">
+        <img
+          src={`/api/auth/captcha.svg?v=${captchaKey}`}
+          alt={lang === 'en' ? 'Captcha' : 'क्याप्चा'}
+          className="h-12 flex-1 min-w-0 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+        />
+        <button
+          type="button"
+          onClick={refreshAuthCaptcha}
+          aria-label={lang === 'en' ? 'New captcha' : 'नयाँ क्याप्चा'}
+          title={lang === 'en' ? 'New captcha' : 'नयाँ क्याप्चा'}
+          className={`shrink-0 h-12 w-11 inline-flex items-center justify-center rounded-xl border transition-colors cursor-pointer ${
+            isDark
+              ? 'border-slate-700 text-slate-300 hover:bg-slate-800'
+              : 'border-slate-300 text-slate-600 hover:bg-slate-100'
+          }`}
+        >
+          <RefreshCw className="w-4 h-4" />
+        </button>
+        <input
+          type="text"
+          required
+          value={captchaAnswer}
+          onChange={(e) => setCaptchaAnswer(e.target.value)}
+          placeholder={lang === 'en' ? 'Enter code' : 'कोड लेख्नुहोस्'}
+          autoComplete="off"
+          className={`w-32 shrink-0 px-3 py-3 rounded-xl text-base border transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-[#0056B3] focus:border-[#0056B3] ${
+            isDark
+              ? 'bg-slate-950 border-slate-800 text-white'
+              : 'bg-slate-50 border-slate-300 text-slate-900'
+          }`}
+        />
+      </div>
+    </div>
+  );
+
   return (
     <div className={`${isDark ? 'dark' : ''} min-h-screen flex flex-col transition-colors duration-300 font-sans text-base leading-relaxed lg:text-[17px] ${bgMain}`}>
       {/* Toast Notification */}
@@ -2217,6 +2385,145 @@ export default function App() {
               </div>
             ) : (
               <>
+                {authMode === 'forgot' && (
+                  <form onSubmit={handleForgotSubmit} className="space-y-4">
+                    <p className={`text-sm leading-relaxed ${textMuted}`}>
+                      {lang === 'en'
+                        ? 'Enter your account email and we will send you a password reset link.'
+                        : 'आफ्नो खाता इमेल लेख्नुहोस्, हामी पासवर्ड रिसेट लिङ्क पठाउँछौं।'}
+                    </p>
+                    {authNotice && (
+                      <p className="text-sm font-semibold text-emerald-600 dark:text-emerald-400">{authNotice}</p>
+                    )}
+                    {resetUrl && (
+                      <a
+                        href={resetUrl}
+                        className="block text-xs font-bold text-[#0056B3] dark:text-[#1DB954] underline break-all"
+                      >
+                        {resetUrl}
+                      </a>
+                    )}
+                    <div>
+                      <label className="block text-xs font-bold uppercase tracking-wider mb-1.5">
+                        {lang === 'en' ? 'Email Address' : 'इमेल ठेगाना'} *
+                      </label>
+                      <input
+                        type="email"
+                        required
+                        value={authForm.email}
+                        onChange={(e) => setAuthForm({ ...authForm, email: e.target.value })}
+                        placeholder="you@example.com"
+                        className={`w-full px-4 py-3 rounded-xl text-base border transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-[#0056B3] focus:border-[#0056B3] ${
+                          isDark
+                            ? 'bg-slate-950 border-slate-800 text-white'
+                            : 'bg-slate-50 border-slate-300 text-slate-900'
+                        }`}
+                      />
+                    </div>
+                    {authCaptchaField}
+                    {authError && (
+                      <p className="text-sm font-semibold text-red-500">{authError}</p>
+                    )}
+                    <button
+                      type="submit"
+                      disabled={authLoading}
+                      className="group/btn inline-flex items-center justify-center gap-2 w-full px-7 py-3 rounded-full text-base font-bold text-white bg-gradient-to-r from-[#0056B3] to-[#1DB954] hover:-translate-y-0.5 hover:shadow-xl hover:shadow-emerald-500/30 active:translate-y-0 shadow-lg shadow-blue-600/30 transition-all duration-300 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                    >
+                      <span>
+                        {authLoading
+                          ? lang === 'en' ? 'Please wait…' : 'कृपया प्रतीक्षा गर्नुहोस्…'
+                          : lang === 'en' ? 'Send Reset Link' : 'रिसेट लिङ्क पठाउनुहोस्'}
+                      </span>
+                      {!authLoading && (
+                        <ArrowRight className="w-4 h-4 transition-transform duration-300 group-hover/btn:translate-x-1" />
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { setAuthMode('login'); setAuthError(''); setAuthNotice(''); setResetUrl(''); }}
+                      className={`w-full text-sm font-bold cursor-pointer ${textMuted} hover:text-[#0056B3] dark:hover:text-[#1DB954]`}
+                    >
+                      {lang === 'en' ? '← Back to Login' : '← लग इनमा फर्कनुहोस्'}
+                    </button>
+                  </form>
+                )}
+
+                {authMode === 'reset' && (
+                  <form onSubmit={handleResetSubmit} className="space-y-4">
+                    <p className={`text-sm leading-relaxed ${textMuted}`}>
+                      {lang === 'en'
+                        ? 'Choose a new password for your account.'
+                        : 'आफ्नो खाताका लागि नयाँ पासवर्ड छान्नुहोस्।'}
+                    </p>
+                    <div>
+                      <label className="block text-xs font-bold uppercase tracking-wider mb-1.5">
+                        {lang === 'en' ? 'New Password' : 'नयाँ पासवर्ड'} *
+                      </label>
+                      <input
+                        type="password"
+                        required
+                        minLength={8}
+                        value={authForm.password}
+                        onChange={(e) => setAuthForm({ ...authForm, password: e.target.value })}
+                        placeholder="••••••••"
+                        className={`w-full px-4 py-3 rounded-xl text-base border transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-[#0056B3] focus:border-[#0056B3] ${
+                          isDark
+                            ? 'bg-slate-950 border-slate-800 text-white'
+                            : 'bg-slate-50 border-slate-300 text-slate-900'
+                        }`}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold uppercase tracking-wider mb-1.5">
+                        {lang === 'en' ? 'Retype Password' : 'पासवर्ड फेरि लेख्नुहोस्'} *
+                      </label>
+                      <input
+                        type="password"
+                        required
+                        minLength={8}
+                        value={authForm.confirmPassword}
+                        onChange={(e) => setAuthForm({ ...authForm, confirmPassword: e.target.value })}
+                        placeholder="••••••••"
+                        className={`w-full px-4 py-3 rounded-xl text-base border transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-[#0056B3] focus:border-[#0056B3] ${
+                          isDark
+                            ? 'bg-slate-950 border-slate-800 text-white'
+                            : 'bg-slate-50 border-slate-300 text-slate-900'
+                        }`}
+                      />
+                    </div>
+                    {authCaptchaField}
+                    {authNotice && (
+                      <p className="text-sm font-semibold text-emerald-600 dark:text-emerald-400">{authNotice}</p>
+                    )}
+                    {authError && (
+                      <p className="text-sm font-semibold text-red-500">{authError}</p>
+                    )}
+                    <button
+                      type="submit"
+                      disabled={authLoading}
+                      className="group/btn inline-flex items-center justify-center gap-2 w-full px-7 py-3 rounded-full text-base font-bold text-white bg-gradient-to-r from-[#0056B3] to-[#1DB954] hover:-translate-y-0.5 hover:shadow-xl hover:shadow-emerald-500/30 active:translate-y-0 shadow-lg shadow-blue-600/30 transition-all duration-300 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                    >
+                      <span>
+                        {authLoading
+                          ? lang === 'en' ? 'Please wait…' : 'कृपया प्रतीक्षा गर्नुहोस्…'
+                          : lang === 'en' ? 'Update Password' : 'पासवर्ड अपडेट गर्नुहोस्'}
+                      </span>
+                      {!authLoading && (
+                        <ArrowRight className="w-4 h-4 transition-transform duration-300 group-hover/btn:translate-x-1" />
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { setAuthMode('login'); setAuthError(''); setAuthNotice(''); setResetToken(''); }}
+                      className={`w-full text-sm font-bold cursor-pointer ${textMuted} hover:text-[#0056B3] dark:hover:text-[#1DB954]`}
+                    >
+                      {lang === 'en' ? '← Back to Login' : '← लग इनमा फर्कनुहोस्'}
+                    </button>
+                  </form>
+                )}
+
+                {(authMode === 'login' || authMode === 'signup') && (
+                <>
                 <div className="inline-flex rounded-xl border border-slate-300 dark:border-slate-700 overflow-hidden mb-4 w-full">
                   <button
                     type="button"
@@ -2381,6 +2688,20 @@ export default function App() {
                     </div>
                   )}
 
+                  {authMode === 'login' && (
+                    <div className="text-right -mt-2">
+                      <button
+                        type="button"
+                        onClick={() => { setAuthMode('forgot'); setAuthError(''); setAuthNotice(''); setResetUrl(''); }}
+                        className={`text-sm font-bold cursor-pointer ${textMuted} hover:text-[#0056B3] dark:hover:text-[#1DB954] hover:underline`}
+                      >
+                        {lang === 'en' ? 'Forgot password?' : 'पासवर्ड बिर्सनुभयो?'}
+                      </button>
+                    </div>
+                  )}
+
+                  {authCaptchaField}
+
                   {authError && (
                     <p className="text-sm font-semibold text-red-500">{authError}</p>
                   )}
@@ -2402,6 +2723,8 @@ export default function App() {
                     )}
                   </button>
                 </form>
+                </>
+                )}
               </>
             )}
           </div>
@@ -2502,7 +2825,7 @@ export default function App() {
 
               {/* Login / Sign Up CTA Button */}
               <button
-                onClick={() => setAuthModalOpen(true)}
+                onClick={openAuthModal}
                 className="group hidden lg:inline-flex shrink-0 items-center gap-2 px-4 xl:px-5 py-2 rounded-full text-base lg:text-[1.0625rem] xl:text-lg font-bold leading-6 whitespace-nowrap text-white bg-gradient-to-r from-[#0056B3] to-[#1DB954] shadow-lg shadow-blue-600/30 hover:shadow-emerald-500/40 hover:-translate-y-0.5 transition-all duration-300 cursor-pointer"
               >
                 <span className="flex items-center justify-center w-7 h-7 rounded-full bg-white/15 backdrop-blur-sm">
@@ -2560,7 +2883,7 @@ export default function App() {
               ))}
               <div className="pt-2 px-2">
                 <button
-                  onClick={() => { setMobileMenuOpen(false); setAuthModalOpen(true); }}
+                  onClick={() => { setMobileMenuOpen(false); openAuthModal(); }}
                   className="group flex w-full min-w-0 items-center justify-center gap-2 py-2.5 px-3 rounded-full text-base font-bold leading-6 whitespace-normal break-words text-white bg-gradient-to-r from-[#0056B3] to-[#1DB954] shadow-lg shadow-blue-600/25 transition-all duration-300 cursor-pointer"
                 >
                   <User className="w-4 h-4 shrink-0" />

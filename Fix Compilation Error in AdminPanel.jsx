@@ -52,24 +52,35 @@ import {
 export const GrowaanshLogo = ({ isDark, brandConfig = DEFAULT_BRAND_CONFIG }) => (
   <div className="flex items-center gap-3 select-none">
     <div
-      className="flex items-center justify-center shrink-0"
-      style={{ width: brandConfig.logoSize, height: brandConfig.logoSize }}
+      className="flex items-center justify-center shrink-0 rounded-full border-2"
+      style={{
+        width: brandConfig.logoSize,
+        height: brandConfig.logoSize,
+        borderColor: brandConfig.primaryColor,
+        backgroundColor: '#ffffff',
+        boxShadow: `0 4px 14px ${brandConfig.primaryColor}40`,
+      }}
     >
-      {brandConfig.customLogoUrl ? (
-        <img
-          src={brandConfig.customLogoUrl}
-          alt={brandConfig.companyName}
-          className="w-full h-full object-contain"
-        />
-      ) : (
-        <svg viewBox="0 0 100 100" className="w-full h-full" fill="none">
-          <rect x="14" y="12" width="72" height="17" rx="2" fill={brandConfig.primaryColor} />
-          <path
-            d="M14 37H32V56C32 67.598 41.402 77 53 77C62.8 77 71.03 70.28 73.35 61.2H50V44H86V56C86 76.4345 69.4345 93 49 93C29.67 93 14 77.33 14 58V37Z"
-            fill={brandConfig.secondaryColor}
+      <div
+        className="flex items-center justify-center"
+        style={{ width: '62%', height: '62%' }}
+      >
+        {brandConfig.customLogoUrl ? (
+          <img
+            src={brandConfig.customLogoUrl}
+            alt={brandConfig.companyName}
+            className="w-full h-full object-contain"
           />
-        </svg>
-      )}
+        ) : (
+          <svg viewBox="0 0 100 100" className="w-full h-full" fill="none">
+            <rect x="14" y="12" width="72" height="17" rx="2" fill={brandConfig.primaryColor} />
+            <path
+              d="M14 37H32V56C32 67.598 41.402 77 53 77C62.8 77 71.03 70.28 73.35 61.2H50V44H86V56C86 76.4345 69.4345 93 49 93C29.67 93 14 77.33 14 58V37Z"
+              fill={brandConfig.secondaryColor}
+            />
+          </svg>
+        )}
+      </div>
     </div>
     <div className="leading-none">
       <span
