@@ -21,6 +21,8 @@ A bilingual React + Express application for Growaansh Multipurpose Pvt. Ltd. It 
 - Admin-managed office location with embedded Google Maps on About, Services,
   Gallery, and Contact pages
 - Team Members directory with photos, degrees, experience, expertise, and social links
+- Customer testimonials section on the home page (coded in the landing page
+  file — no backend/database storage)
 - Public contact inquiry submission
 - Newsletter subscriptions
 - Important notices with rich-text editing, publish/pause, edit, and delete —
@@ -174,6 +176,10 @@ the web server with `npm run dev:web`.
   stored uncompressed.
 - Blog and notice rich text is sanitized before rendering — unsafe HTML is
   stripped on both admin preview and public pages.
+- Testimonials are hardcoded in the `TESTIMONIALS` array inside
+  `Growaansh Multipurpose Pvt. Ltd. Web App (2).jsx`. To add or edit a review,
+  add an object with `id`, `name`, `roleEn`, `roleNe`, `location`, `service`,
+  `rating`, `textEn`, and `textNe` — no server or database changes needed.
 
 ## Stop the Application
 
