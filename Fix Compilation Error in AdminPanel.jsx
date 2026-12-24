@@ -311,6 +311,7 @@ const compressImageDataUrl = (dataUrl, maxDimension = 1600, quality = 0.85) =>
     if (
       typeof dataUrl !== 'string' ||
       !dataUrl.startsWith('data:image/') ||
+      dataUrl.startsWith('data:image/svg+xml') ||
       dataUrl.length < 400000
     ) {
       resolve(dataUrl);
@@ -340,8 +341,27 @@ const compressImageDataUrl = (dataUrl, maxDimension = 1600, quality = 0.85) =>
     image.src = dataUrl;
   });
 
-const readImageFileAsDataUrl = async (file) =>
-  compressImageDataUrl(await readFileAsDataUrl(file));
+const readImageFileAsDataUrl = async (file) => {
+  const dataUrl = await readFileAsDataUrl(file);
+  if (file.type === 'image/svg+xml' || /\.svg$/i.test(file.name || '')) {
+    return dataUrl;
+  }
+  return compressImageDataUrl(dataUrl);
+};
+
+const optimizeRemoteImageUrl = async (url) => {
+  try {
+    const response = await fetch(url, { redirect: 'follow' });
+    if (!response.ok) return null;
+    const blob = await response.blob();
+    if (!blob.type.startsWith('image/')) return null;
+    const dataUrl = await readFileAsDataUrl(blob);
+    const optimized = await compressImageDataUrl(dataUrl);
+    return typeof optimized === 'string' && optimized ? optimized : url;
+  } catch {
+    return url;
+  }
+};
 
 const AdminGalleryThumb = ({ item }) => {
   const slides =
@@ -589,6 +609,10 @@ export default function AdminPanel({ onNavigateToLanding, onLogout }) {
   const [messages, setMessages] = useState(INITIAL_MESSAGES);
   const [selectedInquiry, setSelectedInquiry] = useState(null);
   const [inquiryDeleteTarget, setInquiryDeleteTarget] = useState(null);
+  const [customers, setCustomers] = useState([]);
+  const [customerDeleteTarget, setCustomerDeleteTarget] = useState(null);
+  const [customerSearch, setCustomerSearch] = useState('');
+  const [customerFilter, setCustomerFilter] = useState('all');
   const [showInquiryForm, setShowInquiryForm] = useState(false);
   const [inquiryForm, setInquiryForm] = useState({
     name: '',
@@ -604,7 +628,6 @@ export default function AdminPanel({ onNavigateToLanding, onLogout }) {
   });
   const [crmSearch, setCrmSearch] = useState('');
   const [crmStatusFilter, setCrmStatusFilter] = useState('All');
-  const [subscribers, setSubscribers] = useState([]);
   const [viewStats, setViewStats] = useState({
     todayViews: 0,
     todayVisitors: 0,
@@ -696,8 +719,8 @@ export default function AdminPanel({ onNavigateToLanding, onLogout }) {
   });
 
   const [heroContent, setHeroContent] = useState({
-    badgeEn: 'Butwal-11, Rupandehi • Creative & Tech Agency',
-    badgeNe: 'बुटवल-११, रूपन्देही • सिर्जनात्मक तथा आईटी संस्था',
+    badgeEn: 'Butwal-11, Rupandehi, Creative & Tech Agency',
+    badgeNe: 'बुटवल-११, रूपन्देही, सिर्जनात्मक तथा आईटी संस्था',
     title1En: 'Empowering Growth Through',
     title1Ne: 'सिर्जनशीलता र प्रविधिमार्फत',
     titleHighlightEn: 'Creativity & Innovation',
@@ -706,7 +729,10 @@ export default function AdminPanel({ onNavigateToLanding, onLogout }) {
       'From Graphic Designing, Digital Advertising, and Web Development to Event Organizing, Media Production, and Daily Blogs.',
     subtitleNe:
       'ग्राफिक डिजाइन, डिजिटल विज्ञापन, वेब डेभलपमेन्ट, आईटी तालिम, इभेन्ट अर्गनाइजिङ र दैनिक ब्लग सेवाहरू।',
+    liveFeedImage: '',
   });
+  const [confirmLiveFeedImageDelete, setConfirmLiveFeedImageDelete] = useState(false);
+  const [viewLiveFeedImage, setViewLiveFeedImage] = useState(false);
 
   const [services, setServices] = useState(INITIAL_SERVICES);
   const [selectedServiceIdx, setSelectedServiceIdx] = useState(0);
@@ -1307,6 +1333,42 @@ export default function AdminPanel({ onNavigateToLanding, onLogout }) {
     } catch (error) {
       console.error('Unable to preview selected blog video:', error);
       showToast(lang === 'en' ? 'Could not read the selected video.' : 'छानिएको भिडियो पढ्न सकिएन।');
+    } finally {
+      event.target.value = '';
+    }
+  };
+
+  const handleHeroLiveFeedUrlBlur = async (event) => {
+    const url = event.target.value.trim();
+    if (!/^https?:\/\//i.test(url)) return;
+    const optimized = await optimizeRemoteImageUrl(url);
+    if (optimized === null) {
+      showToast(
+        lang === 'en'
+          ? 'That link is not a direct image file. Paste the actual image URL (.jpg, .png, .webp or .svg).'
+          : 'यो लिङ्क प्रत्यक्ष तस्बिर फाइल होइन। वास्तविक तस्बिर URL (.jpg, .png, .webp वा .svg) टाँस्नुहोस्।'
+      );
+      return;
+    }
+    if (optimized && optimized !== url) {
+      setHeroContent((prev) => ({ ...prev, liveFeedImage: optimized }));
+      showToast(
+        lang === 'en'
+          ? 'Image optimized for fast loading.'
+          : 'तस्बिर द्रुत लोडिङका लागि अनुकूलित गरियो।'
+      );
+    }
+  };
+
+  const handleHeroLiveFeedImage = async (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    try {
+      const imageUrl = await readImageFileAsDataUrl(file);
+      setHeroContent((prev) => ({ ...prev, liveFeedImage: imageUrl }));
+    } catch (error) {
+      console.error('Unable to preview selected live feed image:', error);
+      showToast(lang === 'en' ? 'Could not read the selected image.' : 'छानिएको फोटो पढ्न सकिएन।');
     } finally {
       event.target.value = '';
     }
@@ -2041,6 +2103,32 @@ export default function AdminPanel({ onNavigateToLanding, onLogout }) {
     showToast(lang === 'en' ? 'Team member deleted.' : 'टिम सदस्य हटाइयो।');
   };
 
+  const handleDeleteCustomer = async (id) => {
+    try {
+      const response = await fetch(`/api/admin/customers/${id}`, {
+        method: 'DELETE',
+        credentials: 'same-origin',
+      });
+      if (!response.ok) {
+        const result = await response.json().catch(() => ({}));
+        throw new Error(result.error || 'Could not delete customer.');
+      }
+      setCustomers((prev) => prev.filter((customer) => customer.id !== id));
+      showToast(lang === 'en' ? 'Customer deleted.' : 'ग्राहक हटाइयो।');
+    } catch (error) {
+      console.error('Unable to delete customer:', error);
+      showToast(
+        lang === 'en' ? 'Could not delete customer.' : 'ग्राहक हटाउन सकिएन।'
+      );
+    }
+  };
+
+  const handleConfirmDeleteCustomer = () => {
+    if (!customerDeleteTarget) return;
+    handleDeleteCustomer(customerDeleteTarget.id);
+    setCustomerDeleteTarget(null);
+  };
+
   const handleConfirmDeleteTeam = () => {
     if (!teamDeleteTarget) return;
     handleDeleteTeam(teamDeleteTarget.id);
@@ -2051,8 +2139,8 @@ export default function AdminPanel({ onNavigateToLanding, onLogout }) {
     { id: 'dashboard', labelEn: 'Dashboard', labelNe: 'ड्यासबोर्ड', icon: LayoutDashboard },
     { id: 'notices', labelEn: 'Important Notices', labelNe: 'महत्वपूर्ण सूचना', icon: Bell },
     { id: 'inquiries', labelEn: 'Inquiries', labelNe: 'सन्देशहरू', icon: MessageSquare },
+    { id: 'customers', labelEn: 'Customers', labelNe: 'ग्राहकहरू', icon: User },
     { id: 'crm', labelEn: 'CRM Techniques', labelNe: 'CRM प्रविधि', icon: TrendingUp },
-    { id: 'subscribers', labelEn: 'Subscribers', labelNe: 'सदस्यहरू', icon: Users },
     { id: 'home', labelEn: 'Home Hero', labelNe: 'गृहपृष्ठ हिरो', icon: HomeIcon },
     { id: 'brand', labelEn: 'Brand & Logo', labelNe: 'लोगो र ब्रान्ड', icon: Palette },
     { id: 'services', labelEn: 'Services', labelNe: 'सेवाहरू', icon: Briefcase },
@@ -2060,12 +2148,21 @@ export default function AdminPanel({ onNavigateToLanding, onLogout }) {
     { id: 'about', labelEn: 'About Us', labelNe: 'हाम्रो बारेमा', icon: ShieldCheck },
     { id: 'team', labelEn: 'Team Members', labelNe: 'टिम सदस्य', icon: Users },
     { id: 'gallery', labelEn: 'Gallery', labelNe: 'ग्यालेरी', icon: ImageIcon },
-    { id: 'contact', labelEn: 'Contact Info', labelNe: 'सम्पर्क विवरण', icon: Phone },
     { id: 'footer', labelEn: 'Footer & Stats', labelNe: 'फुटर र तथ्यांक', icon: PanelBottom },
   ];
 
   const unreadNotifCount = notifications.filter((n) => n.unread).length;
   const unreadMsgCount = messages.filter((m) => m.unread).length;
+  const customerQuery = customerSearch.trim().toLowerCase();
+  const filteredCustomers = customers.filter((customer) => {
+    const hasAddress = Boolean(customer.address && customer.address.trim());
+    if (customerFilter === 'withAddress' && !hasAddress) return false;
+    if (customerFilter === 'withoutAddress' && hasAddress) return false;
+    if (!customerQuery) return true;
+    return [customer.full_name, customer.email, customer.phone, customer.address].some(
+      (value) => (value || '').toLowerCase().includes(customerQuery)
+    );
+  });
   const formattedDate = now.toLocaleDateString('en-US', {
     weekday: 'long',
     year: 'numeric',
@@ -2196,20 +2293,22 @@ export default function AdminPanel({ onNavigateToLanding, onLogout }) {
   useEffect(() => {
     let cancelled = false;
 
-    const loadSubscribers = async () => {
+    const loadCustomers = async () => {
       try {
-        const response = await fetch('/api/admin/subscribers', { credentials: 'same-origin' });
+        const response = await fetch('/api/admin/customers', { credentials: 'same-origin' });
         const result = await response.json();
         if (!response.ok) {
-          throw new Error(result.error || 'Could not load newsletter subscribers.');
+          throw new Error(result.error || 'Could not load customers.');
         }
-        if (!cancelled) setSubscribers(result.subscribers);
+        if (cancelled) return;
+        setCustomers(result.customers || []);
       } catch (error) {
-        if (!cancelled) console.error('Unable to load newsletter subscribers:', error);
+        if (cancelled) return;
+        console.error('Unable to load customers:', error);
       }
     };
 
-    loadSubscribers();
+    loadCustomers();
     return () => {
       cancelled = true;
     };
@@ -2283,6 +2382,7 @@ export default function AdminPanel({ onNavigateToLanding, onLogout }) {
   }, []);
 
   const mediaMigrationDone = useRef(false);
+  const pendingContentSaveRef = useRef(null);
 
   useEffect(() => {
     if (contentLoadState !== 'loaded' || mediaMigrationDone.current) return undefined;
@@ -2321,12 +2421,19 @@ export default function AdminPanel({ onNavigateToLanding, onLogout }) {
             photo: member.photo ? await compressImageDataUrl(member.photo) : member.photo,
           }))
         );
+        const nextHero = heroContent.liveFeedImage
+          ? {
+              ...heroContent,
+              liveFeedImage: await compressImageDataUrl(heroContent.liveFeedImage),
+            }
+          : heroContent;
 
         setGallery(nextGallery);
         setBlogs(nextBlogs);
         setBlogDrafts(nextDrafts);
         setServices(nextServices);
         setTeamMembers(nextTeam);
+        setHeroContent(nextHero);
       } catch (error) {
         console.error('Unable to compress stored media:', error);
       }
@@ -2350,10 +2457,12 @@ export default function AdminPanel({ onNavigateToLanding, onLogout }) {
       landingMeta,
       brandConfig,
     };
+    pendingContentSaveRef.current = content;
     setContentSaveState('saving');
     const timer = setTimeout(async () => {
       try {
         await saveAdminContent(content);
+        pendingContentSaveRef.current = null;
         setContentSaveState('saved');
       } catch (error) {
         console.error('Unable to save admin content:', error);
@@ -2387,6 +2496,19 @@ export default function AdminPanel({ onNavigateToLanding, onLogout }) {
     teamMembers,
     showToast,
   ]);
+
+  useEffect(
+    () => () => {
+      const pending = pendingContentSaveRef.current;
+      if (pending) {
+        pendingContentSaveRef.current = null;
+        saveAdminContent(pending).catch((error) =>
+          console.error('Unable to flush pending admin content save:', error)
+        );
+      }
+    },
+    []
+  );
 
   useEffect(() => {
     if (activeTab !== 'blogs' || blogAdminView !== 'analytics') return undefined;
@@ -3032,6 +3154,132 @@ export default function AdminPanel({ onNavigateToLanding, onLogout }) {
             </div>
           )}
 
+          {activeTab === 'customers' && (
+            <div className={`rounded-2xl border overflow-hidden ${cardCls}`}>
+              <div className="p-5 sm:p-6 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#1DB954]">
+                    {lang === 'en' ? 'Customer Accounts' : 'ग्राहक खाताहरू'}
+                  </span>
+                  <h2 className="text-xl sm:text-2xl font-extrabold mt-1">
+                    {lang === 'en' ? 'Registered Customers' : 'दर्ता भएका ग्राहकहरू'}
+                  </h2>
+                  <p className={`text-xs sm:text-sm mt-1 ${muted}`}>
+                    {lang === 'en'
+                      ? 'People who signed up or logged in on the website.'
+                      : 'वेबसाइटमा साइन अप वा लग इन गर्नेहरू'}
+                  </p>
+                </div>
+                <span className="px-3 py-1.5 rounded-full text-xs font-bold bg-[#0056B3]/10 text-[#0056B3] dark:text-[#1DB954] self-start sm:self-auto">
+                  {filteredCustomers.length} {lang === 'en' ? 'Customers' : 'ग्राहक'}
+                </span>
+              </div>
+
+              <div className="px-5 sm:px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row gap-3">
+                <input
+                  type="text"
+                  value={customerSearch}
+                  onChange={(e) => setCustomerSearch(e.target.value)}
+                  placeholder={lang === 'en' ? 'Search name, email, phone or address…' : 'नाम, इमेल, फोन वा ठेगाना खोज्नुहोस्…'}
+                  className={`flex-1 px-4 py-2.5 rounded-xl text-sm border ${inputCls}`}
+                />
+                <select
+                  value={customerFilter}
+                  onChange={(e) => setCustomerFilter(e.target.value)}
+                  className={`px-4 py-2.5 rounded-xl text-sm border ${inputCls}`}
+                >
+                  <option value="all">{lang === 'en' ? 'All Customers' : 'सबै ग्राहक'}</option>
+                  <option value="withAddress">{lang === 'en' ? 'With Address' : 'ठेगाना भएको'}</option>
+                  <option value="withoutAddress">{lang === 'en' ? 'Without Address' : 'ठेगाना नभएको'}</option>
+                </select>
+              </div>
+
+              {filteredCustomers.length === 0 ? (
+                <div className={`p-10 text-center ${muted}`}>
+                  {lang === 'en'
+                    ? 'No customers have registered yet.'
+                    : 'अझसम्म कुनै ग्राहक दर्ता भएको छैन।'}
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[720px] text-left text-sm">
+                    <thead className={isDark ? 'bg-slate-950/70' : 'bg-slate-50'}>
+                      <tr className={`text-xs uppercase tracking-wider ${muted}`}>
+                        <th className="px-5 py-3 font-extrabold">S.N.</th>
+                        <th className="px-5 py-3 font-extrabold">{lang === 'en' ? 'Name' : 'नाम'}</th>
+                        <th className="px-5 py-3 font-extrabold">{lang === 'en' ? 'Email' : 'इमेल'}</th>
+                        <th className="px-5 py-3 font-extrabold">{lang === 'en' ? 'Contact' : 'सम्पर्क'}</th>
+                        <th className="px-5 py-3 font-extrabold">{lang === 'en' ? 'Address' : 'ठेगाना'}</th>
+                        <th className="px-5 py-3 font-extrabold">{lang === 'en' ? 'Joined' : 'दर्ता मिति'}</th>
+                        <th className="px-5 py-3 font-extrabold text-right">{lang === 'en' ? 'Actions' : 'कार्य'}</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                      {filteredCustomers.map((customer, index) => (
+                        <tr key={customer.id} className={`align-top transition-colors ${isDark ? 'hover:bg-slate-950/50' : 'hover:bg-blue-50/40'}`}>
+                          <td className="px-5 py-4 font-bold tabular-nums">{index + 1}</td>
+                          <td className="px-5 py-4 font-bold">{customer.full_name}</td>
+                          <td className="px-5 py-4">{customer.email}</td>
+                          <td className="px-5 py-4">{customer.phone || '—'}</td>
+                          <td className="px-5 py-4">{customer.address || '—'}</td>
+                          <td className="px-5 py-4 whitespace-nowrap">
+                            {new Intl.DateTimeFormat(lang === 'ne' ? 'ne-NP' : 'en-US', {
+                              dateStyle: 'medium',
+                            }).format(new Date(customer.created_at))}
+                          </td>
+                          <td className="px-5 py-4 text-right">
+                            <button
+                              type="button"
+                              onClick={() => setCustomerDeleteTarget(customer)}
+                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 border border-rose-200 dark:border-rose-900"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              {lang === 'en' ? 'Delete' : 'हटाउनुहोस्'}
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          )}
+
+          {activeTab === 'customers' && customerDeleteTarget && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
+              <div className={`w-full max-w-md rounded-2xl border p-6 shadow-2xl ${cardCls}`}>
+                <h3 className="text-lg font-extrabold">
+                  {lang === 'en' ? 'Delete customer?' : 'ग्राहक हटाउने?'}
+                </h3>
+                <p className={`mt-2 text-sm ${muted}`}>
+                  {lang === 'en'
+                    ? `Are you sure you want to permanently delete ${customerDeleteTarget.full_name}? They will no longer be able to log in.`
+                    : `${customerDeleteTarget.full_name} लाई स्थायी रूपमा हटाउने निश्चित हुनुहुन्छ? तिनीहरूले अब लग इन गर्न सक्ने छैनन्।`}
+                </p>
+                <div className="mt-2 text-xs font-bold text-rose-500">
+                  {customerDeleteTarget.email}
+                </div>
+                <div className="mt-6 flex items-center justify-end gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setCustomerDeleteTarget(null)}
+                    className="px-4 py-2.5 rounded-xl text-sm font-bold border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
+                  >
+                    {lang === 'en' ? 'Cancel' : 'रद्द गर्नुहोस्'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleConfirmDeleteCustomer}
+                    className="px-4 py-2.5 rounded-xl text-sm font-bold text-white bg-rose-600 hover:bg-rose-700"
+                  >
+                    {lang === 'en' ? 'Yes, Delete' : 'हो, हटाउनुहोस्'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
           {activeTab === 'crm' && (
             <div className="space-y-6">
               <div className={`p-6 rounded-2xl border ${cardCls}`}>
@@ -3287,89 +3535,6 @@ export default function AdminPanel({ onNavigateToLanding, onLogout }) {
                   </table>
                 </div>
               </div>
-            </div>
-          )}
-
-          {activeTab === 'subscribers' && (
-            <div className={`rounded-2xl border overflow-hidden ${cardCls}`}>
-              <div className="p-5 sm:p-6 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div>
-                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#1DB954]">
-                    {lang === 'en' ? 'Daily Blog Newsletter' : 'दैनिक ब्लग सदस्यता'}
-                  </span>
-                  <h2 className="text-xl sm:text-2xl font-extrabold mt-1">
-                    {lang === 'en' ? 'Newsletter Subscribers' : 'न्यूजलेटर सदस्यहरू'}
-                  </h2>
-                  <p className={`text-xs sm:text-sm mt-1 ${muted}`}>
-                    {lang === 'en'
-                      ? 'Public email subscriptions from the footer newsletter form.'
-                      : 'फुटर न्यूजलेटर फारमबाट आएका सार्वजनिक इमेल सदस्यताहरू।'}
-                  </p>
-                </div>
-                <span className="self-start sm:self-auto px-3 py-1.5 rounded-full text-xs font-bold bg-[#0056B3]/10 text-[#0056B3] dark:text-[#1DB954]">
-                  {subscribers.length} {lang === 'en' ? 'Subscribers' : 'सदस्य'}
-                </span>
-              </div>
-
-              {subscribers.length === 0 ? (
-                <div className={`p-10 text-center ${muted}`}>
-                  {lang === 'en'
-                    ? 'No newsletter subscribers yet.'
-                    : 'अहिलेसम्म कुनै न्यूजलेटर सदस्य छैन।'}
-                </div>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[680px] text-left text-sm">
-                    <thead className={isDark ? 'bg-slate-950/70' : 'bg-slate-50'}>
-                      <tr className={`text-xs uppercase tracking-wider ${muted}`}>
-                        <th className="px-5 py-3 font-extrabold">S.N.</th>
-                        <th className="px-5 py-3 font-extrabold">Email Address</th>
-                        <th className="px-5 py-3 font-extrabold">Subscribed On</th>
-                        <th className="px-5 py-3 font-extrabold text-right">Action</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-                      {subscribers.map((subscriber, index) => (
-                        <tr
-                          key={subscriber.id}
-                          className={`transition-colors ${
-                            isDark ? 'hover:bg-slate-950/50' : 'hover:bg-blue-50/40'
-                          }`}
-                        >
-                          <td className="px-5 py-4 font-bold tabular-nums">{index + 1}</td>
-                          <td className="px-5 py-4">
-                            <a
-                              href={`mailto:${subscriber.email}`}
-                              className="inline-flex items-center gap-2 font-bold text-[#0056B3] dark:text-blue-400 hover:underline"
-                            >
-                              <Mail className="w-4 h-4" />
-                              {subscriber.email}
-                            </a>
-                          </td>
-                          <td className="px-5 py-4 whitespace-nowrap">
-                            <span className={`inline-flex items-center gap-1.5 ${muted}`}>
-                              <Clock className="w-3.5 h-3.5" />
-                              {new Intl.DateTimeFormat(lang === 'ne' ? 'ne-NP' : 'en-US', {
-                                dateStyle: 'medium',
-                                timeStyle: 'short',
-                              }).format(new Date(subscriber.created_at))}
-                            </span>
-                          </td>
-                          <td className="px-5 py-4 text-right">
-                            <a
-                              href={`mailto:${subscriber.email}`}
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-white bg-[#0056B3] hover:bg-blue-700"
-                            >
-                              <Mail className="w-3.5 h-3.5" />
-                              {lang === 'en' ? 'Email' : 'इमेल'}
-                            </a>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
             </div>
           )}
 
@@ -3667,6 +3832,89 @@ export default function AdminPanel({ onNavigateToLanding, onLogout }) {
                     className={`w-full px-3.5 py-2 rounded-xl text-sm border ${inputCls}`}
                   />
                 </div>
+
+                <div className="space-y-3">
+                  <label className="block text-xs font-bold uppercase">
+                    {lang === 'en'
+                      ? 'Live Updates Image (Daily Feed)'
+                      : 'लाइभ अपडेट तस्बिर (दैनिक फिड)'}
+                  </label>
+                  <p className={`text-xs ${muted}`}>
+                    {lang === 'en'
+                      ? 'Shown inside the "Growaansh Daily Feed / LIVE UPDATES" card on the home hero.'
+                      : 'गृहपृष्ठको "दैनिक फिड / लाइभ अपडेट" कार्डभित्र देखिन्छ।'}
+                  </p>
+
+                  {heroContent.liveFeedImage ? (
+                    <div className="relative overflow-hidden rounded-2xl border border-slate-300 dark:border-slate-700">
+                      <img
+                        src={heroContent.liveFeedImage}
+                        alt="Live updates"
+                        className="w-full h-80 object-cover"
+                      />
+                      <div className="absolute inset-x-0 bottom-0 flex items-center justify-end gap-2 bg-gradient-to-t from-black/70 to-transparent p-3">
+                        <button
+                          type="button"
+                          onClick={() => setViewLiveFeedImage(true)}
+                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white text-xs font-bold text-slate-800 hover:bg-slate-100"
+                        >
+                          <ImageIcon className="w-3.5 h-3.5" />
+                          {lang === 'en' ? 'View' : 'हेर्नुहोस्'}
+                        </button>
+                        <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white text-xs font-bold text-slate-800 cursor-pointer hover:bg-slate-100">
+                          <Upload className="w-3.5 h-3.5" />
+                          {lang === 'en' ? 'Change' : 'परिवर्तन'}
+                          <input
+                            type="file"
+                            accept=".png,.svg,.jpg,.jpeg,.webp,image/png,image/svg+xml,image/jpeg,image/webp"
+                            onChange={handleHeroLiveFeedImage}
+                            className="hidden"
+                          />
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmLiveFeedImageDelete(true)}
+                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-rose-500 text-xs font-bold text-white hover:bg-rose-600"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          {lang === 'en' ? 'Remove' : 'हटाउनुहोस्'}
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <label
+                      className={`flex items-center justify-center gap-2 rounded-2xl border-2 border-dashed px-4 py-8 cursor-pointer transition ${
+                        isDark
+                          ? 'border-slate-700 hover:border-[#1DB954] bg-slate-950'
+                          : 'border-slate-300 hover:border-[#0056B3] bg-slate-50'
+                      }`}
+                    >
+                      <Upload className="w-5 h-5 text-[#1DB954]" />
+                      <span className="text-sm font-bold">
+                        {lang === 'en'
+                          ? 'Upload PNG, JPG or WEBP'
+                          : 'PNG, JPG वा WEBP अपलोड गर्नुहोस्'}
+                      </span>
+                      <input
+                        type="file"
+                        accept=".png,.svg,.jpg,.jpeg,.webp,image/png,image/svg+xml,image/jpeg,image/webp"
+                        onChange={handleHeroLiveFeedImage}
+                        className="hidden"
+                      />
+                    </label>
+                  )}
+
+                  <input
+                    type="url"
+                    value={heroContent.liveFeedImage || ''}
+                    onChange={(e) =>
+                      setHeroContent((prev) => ({ ...prev, liveFeedImage: e.target.value }))
+                    }
+                    onBlur={handleHeroLiveFeedUrlBlur}
+                    placeholder="Optional image URL (https://...) — auto-optimized on paste"
+                    className={`w-full px-3.5 py-2 rounded-xl text-sm border ${inputCls}`}
+                  />
+                </div>
               </div>
 
               <button
@@ -3677,6 +3925,72 @@ export default function AdminPanel({ onNavigateToLanding, onLogout }) {
                 <span>{lang === 'en' ? 'Save Home Hero' : 'हिरो विवरण सुरक्षित गर्नुहोस्'}</span>
               </button>
             </form>
+          )}
+
+          {activeTab === 'home' && viewLiveFeedImage && heroContent.liveFeedImage && (
+            <div className={`fixed inset-0 z-50 flex flex-col ${isDark ? 'bg-slate-950' : 'bg-slate-100'}`}>
+              <div className={`flex items-center justify-between px-5 py-4 border-b ${isDark ? 'border-slate-800' : 'border-slate-200'}`}>
+                <div>
+                  <h2 className="text-lg font-extrabold">
+                    {lang === 'en' ? 'Live Updates Image' : 'लाइभ अपडेट तस्बिर'}
+                  </h2>
+                  <p className={`text-xs ${muted}`}>
+                    {lang === 'en'
+                      ? 'Full preview of the image shown on the home hero.'
+                      : 'गृहपृष्ठ हिरोमा देखिने तस्बिरको पूरा पूर्वावलोकन।'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setViewLiveFeedImage(false)}
+                  className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold border ${inputCls}`}
+                >
+                  <X className="w-4 h-4" />
+                  {lang === 'en' ? 'Close' : 'बन्द गर्नुहोस्'}
+                </button>
+              </div>
+              <div className="flex-1 overflow-auto flex items-start justify-center p-4 sm:p-8">
+                <img
+                  src={heroContent.liveFeedImage}
+                  alt="Live updates preview"
+                  className="w-full max-w-xl h-auto rounded-xl shadow-2xl"
+                />
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'home' && confirmLiveFeedImageDelete && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
+              <div className={`w-full max-w-md rounded-2xl border p-6 shadow-2xl ${cardCls}`}>
+                <h3 className="text-lg font-extrabold">
+                  {lang === 'en' ? 'Remove live updates image?' : 'लाइभ अपडेट तस्बिर हटाउने?'}
+                </h3>
+                <p className={`mt-2 text-sm ${muted}`}>
+                  {lang === 'en'
+                    ? 'Are you sure? The image will be permanently deleted from the website and database.'
+                    : 'तपाईं निश्चित हुनुहुन्छ? तस्बिर वेबसाइट र डाटाबेसबाट स्थायी रूपमा मेटिनेछ।'}
+                </p>
+                <div className="mt-6 flex items-center justify-end gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setConfirmLiveFeedImageDelete(false)}
+                    className={`px-4 py-2 rounded-xl text-sm font-bold border ${inputCls}`}
+                  >
+                    {lang === 'en' ? 'Cancel' : 'रद्द गर्नुहोस्'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setHeroContent((prev) => ({ ...prev, liveFeedImage: '' }));
+                      setConfirmLiveFeedImageDelete(false);
+                    }}
+                    className="px-4 py-2 rounded-xl text-sm font-bold text-white bg-rose-500 hover:bg-rose-600"
+                  >
+                    {lang === 'en' ? 'Yes, Delete' : 'हो, मेटाउनुहोस्'}
+                  </button>
+                </div>
+              </div>
+            </div>
           )}
 
           {activeTab === 'brand' && (
@@ -4084,7 +4398,7 @@ export default function AdminPanel({ onNavigateToLanding, onLogout }) {
                           {lang === 'en' ? 'Change' : 'परिवर्तन'}
                           <input
                             type="file"
-                            accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"
+                            accept=".png,.svg,.jpg,.jpeg,.webp,image/png,image/svg+xml,image/jpeg,image/webp"
                             onChange={handleServiceImage}
                             className="hidden"
                           />
@@ -4121,7 +4435,7 @@ export default function AdminPanel({ onNavigateToLanding, onLogout }) {
                       </span>
                       <input
                         type="file"
-                        accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"
+                        accept=".png,.svg,.jpg,.jpeg,.webp,image/png,image/svg+xml,image/jpeg,image/webp"
                         onChange={handleServiceImage}
                         className="hidden"
                       />
@@ -5068,7 +5382,7 @@ export default function AdminPanel({ onNavigateToLanding, onLogout }) {
                       <span className="text-sm font-bold">Upload profile photo</span>
                       <input
                         type="file"
-                        accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"
+                        accept=".png,.svg,.jpg,.jpeg,.webp,image/png,image/svg+xml,image/jpeg,image/webp"
                         onChange={handleTeamPhoto}
                         className="hidden"
                       />
@@ -5808,101 +6122,6 @@ export default function AdminPanel({ onNavigateToLanding, onLogout }) {
             </div>
           )}
 
-          {/* 6. CONTACT INFO EDITOR (English Only — Auto-Translated to Nepali) */}
-          {activeTab === 'contact' && (
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                setContactContent((prev) => ({
-                  ...prev,
-                  officeNe: translateEnToNepali(prev.officeEn),
-                  hoursNe: translateEnToNepali(prev.hoursEn),
-                }));
-                showToast(
-                  lang === 'en'
-                    ? 'Contact details saved (Nepali auto-translated).'
-                    : 'सार्वजनिक साइटको सम्पर्क विवरण सुरक्षित गरियो।'
-                );
-              }}
-              className={`p-6 rounded-2xl border space-y-4 ${cardCls}`}
-            >
-              <h2 className="text-lg font-extrabold">
-                {lang === 'en'
-                  ? 'Public Contact & Office Details'
-                  : 'सार्वजनिक सम्पर्क र कार्यालय विवरण'}
-              </h2>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-bold uppercase mb-1">
-                    {lang === 'en' ? 'Phone / WhatsApp' : 'फोन / ह्वाट्सएप'}
-                  </label>
-                  <input
-                    type="text"
-                    value={contactContent.phone}
-                    onChange={(e) => setContactContent({ ...contactContent, phone: e.target.value })}
-                    className={`w-full px-3.5 py-2 rounded-xl text-sm border ${inputCls}`}
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold uppercase mb-1">
-                    {lang === 'en' ? 'Official Email' : 'आधिकारिक इमेल'}
-                  </label>
-                  <input
-                    type="email"
-                    value={contactContent.email}
-                    onChange={(e) => setContactContent({ ...contactContent, email: e.target.value })}
-                    className={`w-full px-3.5 py-2 rounded-xl text-sm border ${inputCls}`}
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold uppercase mb-1">Office Address</label>
-                <input
-                  type="text"
-                  value={contactContent.officeEn}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setContactContent((prev) => ({
-                      ...prev,
-                      officeEn: val,
-                      officeNe: translateEnToNepali(val),
-                    }));
-                  }}
-                  placeholder="Office Address"
-                  className={`w-full px-3.5 py-2 rounded-xl text-sm border ${inputCls}`}
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold uppercase mb-1">Working Hours</label>
-                <input
-                  type="text"
-                  value={contactContent.hoursEn}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setContactContent((prev) => ({
-                      ...prev,
-                      hoursEn: val,
-                      hoursNe: translateEnToNepali(val),
-                    }));
-                  }}
-                  placeholder="Working Hours"
-                  className={`w-full px-3.5 py-2 rounded-xl text-sm border ${inputCls}`}
-                />
-              </div>
-
-              <button
-                type="submit"
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold text-white bg-[#1DB954] hover:bg-emerald-600 cursor-pointer"
-              >
-                <Save className="w-4 h-4" />
-                <span>{lang === 'en' ? 'Save Contact Info' : 'सम्पर्क विवरण सुरक्षित गर्नुहोस्'}</span>
-              </button>
-            </form>
-          )}
-
           {/* 7. FOOTER & STATS EDITOR (English Only — Auto-Translated to Nepali) */}
           {activeTab === 'footer' && (
             <form
@@ -5913,15 +6132,20 @@ export default function AdminPanel({ onNavigateToLanding, onLogout }) {
                   footerDescNe: translateEnToNepali(prev.footerDescEn),
                   copyrightNe: translateEnToNepali(prev.copyrightEn),
                 }));
+                setContactContent((prev) => ({
+                  ...prev,
+                  officeNe: translateEnToNepali(prev.officeEn),
+                  hoursNe: translateEnToNepali(prev.hoursEn),
+                }));
                 showToast(
                   lang === 'en'
-                    ? 'Landing stats & footer saved (Nepali auto-translated).'
-                    : 'ल्यान्डिङ तथ्यांक र फुटर विवरण सुरक्षित गरियो।'
+                    ? 'Landing stats, footer & contact saved (Nepali auto-translated).'
+                    : 'ल्यान्डिङ तथ्यांक, फुटर र सम्पर्क विवरण सुरक्षित गरियो।'
                 );
               }}
               className={`p-6 rounded-2xl border space-y-4 ${cardCls}`}
             >
-              <h2 className="text-lg font-extrabold">
+              <h2 className="text-lg font-extrabold text-[#0056B3] dark:text-[#1DB954]">
                 {lang === 'en'
                   ? 'Landing Stats & Footer Editor'
                   : 'ल्यान्डिङ तथ्यांक र फुटर सम्पादन'}
@@ -6038,6 +6262,78 @@ export default function AdminPanel({ onNavigateToLanding, onLogout }) {
                     />
                   </label>
                 ))}
+              </div>
+
+              <div className={`pt-4 border-t ${isDark ? 'border-slate-800' : 'border-slate-200'}`}>
+                <h3 className="text-sm font-extrabold uppercase tracking-wider text-[#0056B3] dark:text-[#1DB954]">
+                  {lang === 'en' ? 'Contact Info' : 'सम्पर्क विवरण'}
+                </h3>
+                <p className={`text-xs mt-1 ${muted}`}>
+                  {lang === 'en'
+                    ? 'Phone, email, office address and working hours shown on the public Contact page.'
+                    : 'सार्वजनिक सम्पर्क पृष्ठमा देखिने फोन, इमेल, कार्यालय ठेगाना र कार्य समय।'}
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold uppercase mb-1">
+                    {lang === 'en' ? 'Phone / WhatsApp' : 'फोन / ह्वाट्सएप'}
+                  </label>
+                  <input
+                    type="text"
+                    value={contactContent.phone}
+                    onChange={(e) => setContactContent({ ...contactContent, phone: e.target.value })}
+                    className={`w-full px-3.5 py-2 rounded-xl text-sm border ${inputCls}`}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold uppercase mb-1">
+                    {lang === 'en' ? 'Official Email' : 'आधिकारिक इमेल'}
+                  </label>
+                  <input
+                    type="email"
+                    value={contactContent.email}
+                    onChange={(e) => setContactContent({ ...contactContent, email: e.target.value })}
+                    className={`w-full px-3.5 py-2 rounded-xl text-sm border ${inputCls}`}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold uppercase mb-1">Office Address</label>
+                <input
+                  type="text"
+                  value={contactContent.officeEn}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setContactContent((prev) => ({
+                      ...prev,
+                      officeEn: val,
+                      officeNe: translateEnToNepali(val),
+                    }));
+                  }}
+                  placeholder="Office Address"
+                  className={`w-full px-3.5 py-2 rounded-xl text-sm border ${inputCls}`}
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold uppercase mb-1">Working Hours</label>
+                <input
+                  type="text"
+                  value={contactContent.hoursEn}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setContactContent((prev) => ({
+                      ...prev,
+                      hoursEn: val,
+                      hoursNe: translateEnToNepali(val),
+                    }));
+                  }}
+                  placeholder="Working Hours"
+                  className={`w-full px-3.5 py-2 rounded-xl text-sm border ${inputCls}`}
+                />
               </div>
 
               <button

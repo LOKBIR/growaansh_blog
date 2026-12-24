@@ -56,7 +56,7 @@ app.use((_req, res, next) => {
       "img-src 'self' data: blob: https:",
       "media-src 'self' data: blob: https:",
       "font-src 'self' data:",
-      "connect-src 'self' http://127.0.0.1:3001 http://localhost:3001 ws: wss:",
+      "connect-src 'self' http://127.0.0.1:3001 http://localhost:3001 https: ws: wss:",
       'frame-src https://www.google.com https://maps.google.com',
       "frame-ancestors 'none'",
       "base-uri 'self'",
@@ -688,6 +688,225 @@ app.post('/api/auth/logout', (req, res, next) => {
     res.clearCookie(cookieName, { path: '/' });
     res.status(204).end();
   });
+});
+
+const googleClientId = process.env.GOOGLE_CLIENT_ID?.trim();
+const googleClientSecret = process.env.GOOGLE_CLIENT_SECRET?.trim();
+const publicBaseUrl = (process.env.PUBLIC_URL || `http://localhost:${port}`).replace(/\/+$/, '');
+const googleRedirectUri = `${publicBaseUrl}/api/auth/google/callback`;
+
+const setCustomerSession = async (req, user) => {
+  await new Promise((resolve, reject) => {
+    req.session.regenerate((error) => (error ? reject(error) : resolve()));
+  });
+  req.session.userId = user.id;
+  req.session.userName = user.full_name || user.name || '';
+  req.session.userEmail = user.email;
+  req.session.userPhone = user.phone || '';
+  req.session.userAddress = user.address || '';
+  await new Promise((resolve, reject) => {
+    req.session.save((error) => (error ? reject(error) : resolve()));
+  });
+};
+
+const customerSessionUser = (req) =>
+  req.session?.userId
+    ? {
+        id: req.session.userId,
+        name: req.session.userName || '',
+        email: req.session.userEmail || '',
+        phone: req.session.userPhone || '',
+        address: req.session.userAddress || '',
+      }
+    : null;
+
+app.get('/api/users/me', (req, res) => {
+  res.json({ user: customerSessionUser(req) });
+});
+
+app.post('/api/users/signup', publicWriteLimiter, async (req, res, next) => {
+  const fullName = typeof req.body?.fullName === 'string' ? req.body.fullName.trim() : '';
+  const userEmail = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+  const phone = typeof req.body?.phone === 'string' ? req.body.phone.trim() : '';
+  const address = typeof req.body?.address === 'string' ? req.body.address.trim().slice(0, 300) : '';
+  const plainPassword = typeof req.body?.password === 'string' ? req.body.password : '';
+
+  if (fullName.length < 2 || fullName.length > 120) {
+    return res.status(400).json({ error: 'Please enter your full name.' });
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(userEmail)) {
+    return res.status(400).json({ error: 'Please enter a valid email address.' });
+  }
+  if (phone.replace(/[^\d]/g, '').length < 7) {
+    return res.status(400).json({ error: 'Please enter a valid contact number.' });
+  }
+  if (plainPassword.length < 8) {
+    return res.status(400).json({ error: 'Password must be at least 8 characters.' });
+  }
+
+  try {
+    const passwordHash = await bcrypt.hash(plainPassword, 12);
+    const result = await pool.query(
+      `INSERT INTO site_users (full_name, email, phone, address, password_hash)
+       VALUES ($1, $2, $3, $4, $5)
+       RETURNING id, full_name, email, phone, address`,
+      [fullName, userEmail, phone, address, passwordHash]
+    );
+    const user = result.rows[0];
+    await setCustomerSession(req, user);
+    res.status(201).json({
+      user: { name: user.full_name, email: user.email, phone: user.phone, address: user.address },
+    });
+  } catch (error) {
+    if (error?.code === '23505') {
+      return res.status(409).json({ error: 'An account with this email already exists. Please log in.' });
+    }
+    next(error);
+  }
+});
+
+app.post('/api/users/login', loginLimiter, async (req, res, next) => {
+  const userEmail = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+  const plainPassword = typeof req.body?.password === 'string' ? req.body.password : '';
+
+  if (!userEmail || !plainPassword) {
+    return res.status(400).json({ error: 'Email and password are required.' });
+  }
+
+  try {
+    const result = await pool.query(
+      'SELECT id, full_name, email, phone, address, password_hash FROM site_users WHERE email = $1',
+      [userEmail]
+    );
+    const user = result.rows[0];
+    const matches = await bcrypt.compare(
+      plainPassword,
+      user?.password_hash || (await dummyPasswordHash)
+    );
+    if (!user || !matches) {
+      return res.status(401).json({ error: 'The email or password is incorrect.' });
+    }
+
+    await setCustomerSession(req, user);
+    res.json({
+      user: { name: user.full_name, email: user.email, phone: user.phone, address: user.address },
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.post('/api/users/logout', (req, res, next) => {
+  if (req.session) {
+    delete req.session.userId;
+    delete req.session.userName;
+    delete req.session.userEmail;
+    delete req.session.userPhone;
+    delete req.session.userAddress;
+  }
+  res.status(204).end();
+});
+
+app.get('/api/auth/google', (req, res) => {
+  if (!googleClientId || !googleClientSecret) {
+    return res.status(503).json({
+      error: 'Google sign-in is not configured yet. Please add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET to .env.',
+    });
+  }
+  const state = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`;
+  req.session.googleOAuthState = state;
+  const params = new URLSearchParams({
+    client_id: googleClientId,
+    redirect_uri: googleRedirectUri,
+    response_type: 'code',
+    scope: 'openid email profile',
+    state,
+    access_type: 'online',
+    prompt: 'select_account',
+  });
+  res.redirect(`https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`);
+});
+
+app.get('/api/auth/google/callback', async (req, res, next) => {
+  const fail = () => res.redirect('/?auth=google_failed');
+  try {
+    if (!googleClientId || !googleClientSecret) return fail();
+    const { code, state } = req.query || {};
+    if (!code || state !== req.session?.googleOAuthState) return fail();
+    delete req.session.googleOAuthState;
+
+    const tokenResponse = await fetch('https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        code: String(code),
+        client_id: googleClientId,
+        client_secret: googleClientSecret,
+        redirect_uri: googleRedirectUri,
+        grant_type: 'authorization_code',
+      }),
+    });
+    const tokens = await tokenResponse.json();
+    if (!tokenResponse.ok || !tokens.access_token) return fail();
+
+    const profileResponse = await fetch('https://openidconnect.googleapis.com/v1/userinfo', {
+      headers: { Authorization: `Bearer ${tokens.access_token}` },
+    });
+    const profile = await profileResponse.json();
+    const googleEmail = String(profile?.email || '').trim().toLowerCase();
+    if (!profileResponse.ok || !googleEmail) return fail();
+
+    const fullName = String(profile.name || googleEmail.split('@')[0]).trim().slice(0, 120);
+    const phone = String(profile.phone_number || '').trim();
+    const existing = await pool.query(
+      'SELECT id, full_name, email, phone, address, password_hash FROM site_users WHERE email = $1',
+      [googleEmail]
+    );
+    let user = existing.rows[0];
+    if (!user) {
+      const inserted = await pool.query(
+        `INSERT INTO site_users (full_name, email, phone, password_hash)
+         VALUES ($1, $2, $3, $4)
+         RETURNING id, full_name, email, phone, address`,
+        [fullName, googleEmail, phone, await bcrypt.hash(Math.random().toString(36) + Date.now(), 12)]
+      );
+      user = inserted.rows[0];
+    } else if (!user.phone && phone) {
+      await pool.query('UPDATE site_users SET phone = $1 WHERE id = $2', [phone, user.id]);
+      user.phone = phone;
+    }
+
+    await setCustomerSession(req, { ...user, phone: user.phone || phone });
+    res.redirect('/?auth=google_success');
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.get('/api/admin/customers', requireAdmin, async (_req, res, next) => {
+  try {
+    const result = await pool.query(
+      `SELECT id, full_name, email, phone, address, created_at
+       FROM site_users
+       ORDER BY created_at DESC`
+    );
+    res.json({ customers: result.rows });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.delete('/api/admin/customers/:id', requireAdmin, async (req, res, next) => {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      return res.status(400).json({ error: 'Invalid customer id.' });
+    }
+    await pool.query('DELETE FROM site_users WHERE id = $1', [id]);
+    res.status(204).end();
+  } catch (error) {
+    next(error);
+  }
 });
 
 app.get('/api/admin/content', requireAdmin, async (_req, res, next) => {

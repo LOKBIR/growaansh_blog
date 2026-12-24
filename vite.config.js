@@ -16,7 +16,7 @@ export default defineConfig({
         "img-src 'self' data: blob: https:",
         "media-src 'self' data: blob: https:",
         "font-src 'self' data:",
-        "connect-src 'self' http://127.0.0.1:3001 http://localhost:3001 ws: wss:",
+        "connect-src 'self' http://127.0.0.1:3001 http://localhost:3001 https: ws: wss:",
         'frame-src https://www.google.com https://maps.google.com',
         "frame-ancestors 'none'",
         "base-uri 'self'",

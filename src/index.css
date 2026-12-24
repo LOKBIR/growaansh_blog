@@ -117,6 +117,20 @@ body {
   }
 }
 
+@keyframes heroImageDrift {
+  from {
+    transform: scale(1.02);
+  }
+  to {
+    transform: scale(1.08);
+  }
+}
+
+.hero-image-drift {
+  animation: heroImageDrift 18s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
 .hero-rainbow-blink {
   display: inline-block;
   background: linear-gradient(90deg, #003d82, #128a3c, #6d28d9, #155e75, #003d82);
@@ -138,6 +152,10 @@ body {
     animation: none;
     opacity: 1;
     filter: none;
+    transform: none;
+  }
+  .hero-image-drift {
+    animation: none;
     transform: none;
   }
 }

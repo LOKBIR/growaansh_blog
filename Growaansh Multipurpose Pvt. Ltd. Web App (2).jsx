@@ -42,7 +42,9 @@ import {
   Target,
   ShieldCheck,
   Video,
-  Bell
+  Bell,
+  Star,
+  Quote
 } from 'lucide-react';
 
 const ANALYTICS_VISITOR_KEY = 'growaansh_visitor_key';
@@ -707,7 +709,7 @@ const TRANSLATIONS = {
       cta: 'Get a Quote',
     },
     hero: {
-      badge: 'Butwal-11, Rupandehi • Creative & Tech Agency',
+      badge: 'Butwal-11, Rupandehi, Creative & Tech Agency',
       title1: 'Empowering Growth Through',
       titleHighlight: 'Creativity & Innovation',
       subtitle:
@@ -849,10 +851,6 @@ const TRANSLATIONS = {
       desc: 'Empowering businesses and individuals through graphic design, digital advertising, web development, IT training, event management, and daily knowledge blogs.',
       quickLinks: 'Quick Links',
       ourServices: 'Our Services',
-      newsletterTitle: 'Daily Blog Newsletter',
-      newsletterDesc: 'Get our latest daily blogs and creative insights delivered straight to your inbox.',
-      subscribeBtn: 'Subscribe',
-      subscriptionDraftMsg: 'Your email app should open with a subscription request. Send the draft to complete it.',
       rights: '© 2026 Growaansh Multipurpose Pvt. Ltd. All rights reserved.',
     },
   },
@@ -867,7 +865,7 @@ const TRANSLATIONS = {
       cta: 'सम्पर्क गर्नुहोस्',
     },
     hero: {
-      badge: 'बुटवल-११, रूपन्देही • सिर्जनात्मक तथा आईटी संस्था',
+      badge: 'बुटवल-११, रूपन्देही, सिर्जनात्मक तथा आईटी संस्था',
       title1: 'सिर्जनशीलता र प्रविधिमार्फत',
       titleHighlight: 'व्यवसायको दिगो विकास',
       subtitle:
@@ -1009,10 +1007,6 @@ const TRANSLATIONS = {
       desc: 'ग्राफिक डिजाइन, डिजिटल विज्ञापन, वेब डेभलपमेन्ट, आईटी तालिम, इभेन्ट व्यवस्थापन र दैनिक ब्लगमार्फत व्यवसाय प्रवर्द्धनमा समर्पित संस्था।',
       quickLinks: 'छिटो लिङ्कहरू',
       ourServices: 'मुख्य सेवाहरू',
-      newsletterTitle: 'दैनिक ब्लग अपडेट',
-      newsletterDesc: 'हाम्रा दैनिक नयाँ लेख र जानकारीहरू सिधै आफ्नो इमेलमा प्राप्त गर्नुहोस्।',
-      subscribeBtn: 'सदस्य बन्नुहोस्',
-      subscriptionDraftMsg: 'सदस्यता अनुरोधसहित इमेल एप खुल्नेछ। अनुरोध पूरा गर्न तयार इमेल पठाउनुहोस्।',
       rights: '© २०२६ ग्रोआश मल्टीप्रपोज प्रा.लि. (Growaansh Multipurpose Pvt. Ltd.)। सर्वाधिकार सुरक्षित।',
     },
   },
@@ -1162,7 +1156,6 @@ const GALLERY_ITEMS = [
   },
 ];
 
-const BLOGS_STORAGE_KEY = 'growaansh-daily-blogs';
 
 const BlogCover = ({ blog }) => {
   const mediaUrl =
@@ -1253,50 +1246,128 @@ const GalleryMedia = ({ item, className = '' }) => {
   );
 };
 
-const isBlogPost = (blog) =>
-  blog &&
-  Number.isFinite(blog.id) &&
-  [
-    'category',
-    'date',
-    'readTime',
-    'author',
-    'gradient',
-    'titleEn',
-    'titleNe',
-    'summaryEn',
-    'summaryNe',
-    'contentEn',
-    'contentNe',
-  ].every((key) => typeof blog[key] === 'string') &&
-  (!blog.mediaType || ['photos', 'video'].includes(blog.mediaType)) &&
-  (!blog.photos || Array.isArray(blog.photos)) &&
-  (!blog.imageUrl || typeof blog.imageUrl === 'string') &&
-  (!blog.videoFile || typeof blog.videoFile === 'object') &&
-  (!blog.videoUrl || typeof blog.videoUrl === 'string');
+const getInitialBlogs = () => [];
 
-const getInitialBlogs = () => {
-  if (typeof window === 'undefined') return INITIAL_BLOGS;
-
-  try {
-    const savedBlogs = window.localStorage.getItem(BLOGS_STORAGE_KEY);
-    if (!savedBlogs) return INITIAL_BLOGS;
-
-    const parsedBlogs = JSON.parse(savedBlogs);
-    if (!Array.isArray(parsedBlogs) || !parsedBlogs.every(isBlogPost)) {
-      throw new Error('Saved blog data has an invalid format.');
-    }
-
-    return parsedBlogs;
-  } catch (error) {
-    console.error('Unable to load saved Growaansh blogs:', error);
-    return INITIAL_BLOGS;
-  }
-};
-
-// ============================================================================
-// 5. MAIN APPLICATION COMPONENT
-// ============================================================================
+// 5. CUSTOMER TESTIMONIALS (CODED REVIEWS)
+const TESTIMONIALS = [
+  {
+    id: 1,
+    name: 'Sarita Gurung',
+    roleEn: 'Owner, Trendy Boutique',
+    roleNe: 'मालिक, ट्रेन्डी बुटिक',
+    location: 'Butwal',
+    service: 'Graphic Design',
+    rating: 5,
+    textEn:
+      'Growaansh redesigned our boutique branding and social media creatives. Our Instagram following grew by 300% in three months and customers constantly compliment our new look.',
+    textNe:
+      'Growaansh ले हाम्रो बुटिकको ब्रान्डिङ र sociale मिडिया क्रिएटिभ पुनः डिजाइन गर्यो। तीन महिनामै हाम्रो Instagram फलोअर 300% ले बढ्यो र ग्राहकहरूले हाम्रो नयाँ रूपको प्रशंसा गरिरहन्छन्।',
+  },
+  {
+    id: 2,
+    name: 'Ramesh Bhandari',
+    roleEn: 'Marketing Manager, Pokhara City Mall',
+    roleNe: 'मार्केटिङ प्रबन्धक, पोखरा सिटी म-tal',
+    location: 'Pokhara',
+    service: 'Digital Marketing',
+    rating: 5,
+    textEn:
+      'Their campaign strategy brought real foot traffic to our stores. The team is responsive, creative, and genuinely understands the local market.',
+    textNe:
+      'तिनीहरूको अभियान रणनीतिले हाम्रो पसलमा वास्तविक ग्राहक ल्यायो। टिम उत्तरदायी, सृजनशील र स्थानीय बजारलाई राम्रोसँग बुझ्छ।',
+  },
+  {
+    id: 3,
+    name: 'Anju Thapa',
+    roleEn: 'Event Organizer, Kathmandu',
+    roleNe: 'कार्यक्रम संयोजक, काठमाडौं',
+    location: 'Kathmandu',
+    service: 'Event Management',
+    rating: 5,
+    textEn:
+      'From budgeting to decoration and live coordination, Growaansh handled our 500-guest wedding flawlessly. Guests are still talking about it.',
+    textNe:
+      'बजेटदेखि सजावट र प्रत्यक्ष समन्वयसम्म, Growaansh ले हाम्रो 500 पाहुनावाला विवाह पूर्णतया व्यवस्थित गर्‍यो। पाहुनाहरू अझै पनि यसबारे कुरा गरिरहने छन्।',
+  },
+  {
+    id: 4,
+    name: 'Nabin Karki',
+    roleEn: 'Director, Karki Education Center',
+    roleNe: 'निर्देशक, कार्की शिक्षा केन्द्र',
+    location: 'Bhairahawa',
+    service: 'Web Development',
+    rating: 5,
+    textEn:
+      'They built our institute website with online admission forms and course listings. Parents can now register students from their phones, and our inquiries have doubled.',
+    textNe:
+      'तिनीहरूले हाम्रो संस्थानको वेबसाइटमा अनलाइन भर्ना फारम र कोर्स सूची राखेर बनाइदिए। अभिभावकहरूले अब फोनबाटै विद्यार्थी भर्ना गर्न सक्छन् र हाम्रो सोधपुछ दोब्बर भएको छ।',
+  },
+  {
+    id: 5,
+    name: 'Priya Shrestha',
+    roleEn: 'Founder, Himalayan Crafts',
+    roleNe: 'संस्थापक, हिमालयन क्राफ्ट्स',
+    location: 'Pokhara',
+    service: 'Graphic Design',
+    rating: 5,
+    textEn:
+      'The packaging and product photography for our handmade goods look premium. Our products now sell in three new shops because the branding finally matches the quality.',
+    textNe:
+      'हाम्रो हस्तनिर्मित सामानको प्याकेजिङ र प्रोडक्ट फोटोग्राफी अब प्रिमियम देखिन्छ। ब्रान्डिङले गुणस्तरसँग मिलेसम्म हाम्रो सामान तीन नयाँ पसलमा बिक्रि हुन थालेको छ।',
+  },
+  {
+    id: 6,
+    name: 'Suman Thapa Magar',
+    roleEn: 'HR Head, Lumbini Agro Group',
+    roleNe: 'मानव स्रोत प्रमुख, लुम्बिनी एग्रो समूह',
+    location: 'Butwal',
+    service: 'Digital Marketing',
+    rating: 4,
+    textEn:
+      'Growaansh ran our recruitment campaign across Facebook and local radio. We filled 40 seasonal positions in six weeks with a professional, well-managed process.',
+    textNe:
+      'Growaansh ले हाम्रो भर्ना अभियान Facebook र स्थानीय रेडियोमा चलायो। हमने ६ हप्तामै ४० सिजनल पद व्यावसायिक र व्यवस्थित प्रक्रियाले भर्ना गर्न सक्यौं।',
+  },
+  {
+    id: 7,
+    name: 'Deepak Adhikari',
+    roleEn: 'President, Youth Summit Nepal',
+    roleNe: 'अध्यक्ष, युवा सम्मेलन नेपाल',
+    location: 'Kathmandu',
+    service: 'Event Organizing',
+    rating: 5,
+    textEn:
+      'From stage design to live streaming and MC coordination, the team managed our 3-day summit with 800 attendees without a single technical hiccup.',
+    textNe:
+      'स्टेज डिजाइनदेखि लाइभ स्ट्रिमिङ र एमसी समन्वयसम्म, टिमले हाम्रो ३ दिनको सम्मेलन ८०० सहभागीहरूसँग कुनै  प्राविधिक समस्या बिना व्यवस्थापन गर्‍यो।',
+  },
+  {
+    id: 8,
+    name: 'Mina Kafle',
+    roleEn: 'Blogger & Content Creator',
+    roleNe: 'ब्लगर र कन्टेन्ट क्रिएटर',
+    location: 'Nepalgunj',
+    service: 'Media Production',
+    rating: 5,
+    textEn:
+      'Their podcast recording studio and editing team turned my rough audio into a polished weekly show. Listeners often ask who produces it — that says everything.',
+    textNe:
+      'तिनीहरूको Podcast रेकर्डिङ स्टुडियो र एडिटिङ टिमले मेरो कच्चा अडियोलाई सफा साप्ताहिक कार्यक्रममा बदलिदियो। सुन्नेहरू प्रायः प्रोडक्सन टिम सोध्छन् — यसले सबै कुरा भन्छ।',
+  },
+  {
+    id: 9,
+    name: 'Bharat Poudel',
+    roleEn: 'School Teacher, Butwal',
+    roleNe: 'शिक्षक, बुटवल',
+    location: 'Butwal',
+    service: 'Public Speaking & Leadership',
+    rating: 5,
+    textEn:
+      'The public speaking workshop changed how I teach. I now start every class with confidence, and my students actually listen from the first minute.',
+    textNe:
+      'पब्लिक स्पिकिङ कार्यशालाले मेरो पढाउने तरिका नै बदलिदियो। अब म हरेक कक्षाको सुरुवात आत्मविश्वासका साथ गर्छु र विद्यार्थीहरूले पहिलो मिनेटदेखि नै ध्यान दिन्छन्।',
+  },
+];
 export default function App() {
   const [activePage, setActivePage] = useState('home'); // 'home' | 'about' | 'services' | 'blogs' | 'gallery' | 'contact' | 'admin'
   const [lang, setLang] = useState(() => {
@@ -1352,7 +1423,21 @@ export default function App() {
     message: '',
   });
   const [toastMessage, setToastMessage] = useState('');
-  const [newsletterEmail, setNewsletterEmail] = useState('');
+
+  // Customer auth state (login / sign up)
+  const [authUser, setAuthUser] = useState(null);
+  const [authMode, setAuthMode] = useState('login');
+  const [authForm, setAuthForm] = useState({
+    fullName: '',
+    email: '',
+    phone: '',
+    address: '',
+    password: '',
+    confirmPassword: '',
+  });
+  const [authLoading, setAuthLoading] = useState(false);
+  const [authError, setAuthError] = useState('');
+  const [authModalOpen, setAuthModalOpen] = useState(false);
 
   // Admin Create Blog Form State
   const [newBlog, setNewBlog] = useState({
@@ -1467,6 +1552,10 @@ export default function App() {
         titleHighlight:
           localized(cmsContent.heroContent, 'titleHighlight') || base.hero.titleHighlight,
         subtitle: localized(cmsContent.heroContent, 'subtitle') || base.hero.subtitle,
+        liveFeedImage:
+          typeof cmsContent.heroContent?.liveFeedImage === 'string'
+            ? cmsContent.heroContent.liveFeedImage.trim()
+            : '',
         stats,
       },
       servicesSection: { ...base.servicesSection, items: services },
@@ -1676,19 +1765,6 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(BLOGS_STORAGE_KEY, JSON.stringify(blogs));
-    } catch (error) {
-      console.error('Unable to save Growaansh blogs:', error);
-      showToast(
-        lang === 'en'
-          ? 'Blog changes could not be saved in this browser.'
-          : 'यो ब्राउजरमा ब्लग परिवर्तनहरू सुरक्षित गर्न सकिएन।'
-      );
-    }
-  }, [blogs, lang, showToast]);
-
-  useEffect(() => {
     if (!selectedBlog && !selectedGalleryItem && !noticeOpen) return undefined;
 
     const closeOnEscape = (event) => {
@@ -1784,36 +1860,93 @@ export default function App() {
     });
   };
 
-  // Handle Newsletter Submit
-  const handleNewsletterSubmit = async (e) => {
+  // Load current customer session on mount
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/users/me', { credentials: 'same-origin' })
+      .then((res) => res.json())
+      .then((result) => {
+        if (cancelled || !result?.user) return;
+        setAuthUser(result.user);
+        setContactForm((prev) => ({
+          ...prev,
+          name: result.user.name || prev.name,
+          email: result.user.email || prev.email,
+          phone: result.user.phone || prev.phone,
+        }));
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Handle customer login / sign up
+  const handleAuthSubmit = async (e) => {
     e.preventDefault();
-    if (!newsletterEmail.trim()) return;
+    setAuthError('');
+    setAuthLoading(true);
+    const isSignup = authMode === 'signup';
+    if (isSignup && authForm.password !== authForm.confirmPassword) {
+      setAuthError(lang === 'en' ? 'Passwords do not match.' : 'पासवर्ड मिल्दैन।');
+      setAuthLoading(false);
+      return;
+    }
+    const payload = isSignup
+      ? {
+          fullName: authForm.fullName.trim(),
+          email: authForm.email.trim(),
+          phone: authForm.phone.trim(),
+          address: authForm.address.trim(),
+          password: authForm.password,
+        }
+      : { email: authForm.email.trim(), password: authForm.password };
 
     try {
-      const response = await fetch('/api/newsletter', {
+      const response = await fetch(isSignup ? '/api/users/signup' : '/api/users/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: newsletterEmail.trim() }),
+        credentials: 'same-origin',
+        body: JSON.stringify(payload),
       });
-      const result = await response.json();
+      const result = await response.json().catch(() => ({}));
       if (!response.ok) {
-        throw new Error(result.error || 'Could not subscribe this email.');
+        throw new Error(result.error || 'Authentication failed. Please try again.');
       }
-
-      setNewsletterEmail('');
+      setAuthUser(result.user);
+      setAuthForm({ fullName: '', email: '', phone: '', address: '', password: '', confirmPassword: '' });
+      setContactForm((prev) => ({
+        ...prev,
+        name: result.user.name || prev.name,
+        email: result.user.email || prev.email,
+        phone: result.user.phone || prev.phone,
+      }));
       showToast(
         lang === 'en'
-          ? 'You subscribed successfully. Welcome to the Daily Blog Newsletter!'
-          : 'सदस्यता सफल भयो। दैनिक ब्लग अपडेटमा स्वागत छ!'
+          ? isSignup
+            ? 'Account created successfully. Welcome!'
+            : 'Logged in successfully.'
+          : isSignup
+            ? 'खाता सफलतापूर्वक सिर्जना भयो। स्वागत छ!'
+            : 'सफलतापूर्वक लग इन भयो।'
       );
     } catch (error) {
-      console.error('Unable to subscribe to newsletter:', error);
-      showToast(
-        lang === 'en'
-          ? 'Subscription failed. Please try again.'
-          : 'सदस्यता असफल भयो। पुनः प्रयास गर्नुहोस्।'
-      );
+      setAuthError(error.message || 'Something went wrong. Please try again.');
+    } finally {
+      setAuthLoading(false);
     }
+  };
+
+  const handleGoogleLogin = () => {
+    window.location.assign('/api/auth/google');
+  };
+
+  const handleUserLogout = async () => {
+    try {
+      await fetch('/api/users/logout', { method: 'POST', credentials: 'same-origin' });
+    } catch {}
+    setAuthUser(null);
+    showToast(lang === 'en' ? 'You have been logged out.' : 'तपाईं लग आउट हुनुभयो।');
   };
 
   // Handle Admin Publish Blog
@@ -1959,6 +2092,261 @@ export default function App() {
       )}
 
       {/* =====================================================================
+          LOGIN / SIGN UP MODAL
+         ===================================================================== */}
+      {authModalOpen && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm"
+          onClick={() => setAuthModalOpen(false)}
+        >
+          <div
+            className={`w-full max-w-md rounded-2xl border p-6 sm:p-8 shadow-2xl max-h-[90vh] overflow-y-auto ${
+              isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'
+            }`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-4 mb-5">
+              <div>
+                <h2 className="text-xl font-extrabold">
+                  {authUser
+                    ? lang === 'en' ? 'My Account' : 'मेरो खाता'
+                    : authMode === 'signup'
+                      ? lang === 'en' ? 'Create Account' : 'खाता सिर्जना गर्नुहोस्'
+                      : lang === 'en' ? 'Welcome Back' : 'फेरि स्वागत छ'}
+                </h2>
+                <p className={`text-sm mt-1 ${textMuted}`}>
+                  {authUser
+                    ? lang === 'en' ? 'You are logged in.' : 'तपाईं लग इन हुनुहुन्छ।'
+                    : authMode === 'signup'
+                      ? lang === 'en' ? 'Join Growaansh in seconds.' : 'छिटो Growaansh मा सामेल हुनुहोस्।'
+                      : lang === 'en' ? 'Login to continue.' : 'जारी राख्न लग इन गर्नुहोस्।'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAuthModalOpen(false)}
+                aria-label="Close"
+                className={`p-2 rounded-lg border transition-colors cursor-pointer ${
+                  isDark
+                    ? 'border-slate-700 text-slate-300 hover:bg-slate-800'
+                    : 'border-slate-300 text-slate-600 hover:bg-slate-100'
+                }`}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {authUser ? (
+              <div className="space-y-4">
+                <div className={`rounded-xl border p-4 ${isDark ? 'border-slate-800 bg-slate-950' : 'border-slate-200 bg-slate-50'}`}>
+                  <p className="text-sm font-bold">{authUser.name || authUser.email}</p>
+                  <p className={`text-xs mt-1 ${textMuted}`}>
+                    {authUser.email}
+                    {authUser.phone ? ` · ${authUser.phone}` : ''}
+                  </p>
+                  {authUser.address ? (
+                    <p className={`text-xs mt-1 ${textMuted}`}>{authUser.address}</p>
+                  ) : null}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => { handleUserLogout(); setAuthModalOpen(false); }}
+                  className="w-full py-3 rounded-xl text-sm font-bold text-white bg-rose-600 hover:bg-rose-700 transition-colors cursor-pointer"
+                >
+                  {lang === 'en' ? 'Log out' : 'लग आउट'}
+                </button>
+              </div>
+            ) : (
+              <>
+                <div className="inline-flex rounded-xl border border-slate-300 dark:border-slate-700 overflow-hidden mb-4 w-full">
+                  <button
+                    type="button"
+                    onClick={() => { setAuthMode('login'); setAuthError(''); }}
+                    className={`flex-1 px-4 py-2 text-sm font-bold transition-colors cursor-pointer ${
+                      authMode === 'login'
+                        ? 'bg-[#0056B3] text-white'
+                        : isDark
+                          ? 'bg-slate-950 text-slate-300 hover:text-white'
+                          : 'bg-slate-50 text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {lang === 'en' ? 'Login' : 'लग इन'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setAuthMode('signup'); setAuthError(''); }}
+                    className={`flex-1 px-4 py-2 text-sm font-bold transition-colors cursor-pointer ${
+                      authMode === 'signup'
+                        ? 'bg-[#1DB954] text-slate-950'
+                        : isDark
+                          ? 'bg-slate-950 text-slate-300 hover:text-white'
+                          : 'bg-slate-50 text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {lang === 'en' ? 'Sign Up' : 'साइन अप'}
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleGoogleLogin}
+                  className={`inline-flex items-center justify-center gap-2 w-full px-4 py-3 rounded-xl text-sm font-bold border transition-all duration-300 cursor-pointer mb-4 ${
+                    isDark
+                      ? 'bg-slate-950 border-slate-700 text-white hover:border-slate-500'
+                      : 'bg-white border-slate-300 text-slate-800 hover:border-slate-400 hover:shadow-sm'
+                  }`}
+                >
+                  <svg className="w-4 h-4" viewBox="0 0 24 24" aria-hidden="true">
+                    <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.27-4.74 3.27-8.1z"/>
+                    <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84A11 11 0 0 0 12 23z"/>
+                    <path fill="#FBBC05" d="M5.84 14.1a6.6 6.6 0 0 1 0-4.2V7.06H2.18a11 11 0 0 0 0 9.88l3.66-2.84z"/>
+                    <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"/>
+                  </svg>
+                  {lang === 'en' ? 'Continue with Google' : 'Google मार्फत जारी राख्नुहोस्'}
+                </button>
+
+                <div className={`flex items-center gap-3 text-xs font-bold uppercase tracking-wider mb-4 ${textMuted}`}>
+                  <span className="flex-1 h-px bg-slate-300 dark:bg-slate-700" />
+                  {lang === 'en' ? 'or use email' : 'वा इमेल प्रयोग गर्नुहोस्'}
+                  <span className="flex-1 h-px bg-slate-300 dark:bg-slate-700" />
+                </div>
+
+                <form onSubmit={handleAuthSubmit} className="space-y-4">
+                  {authMode === 'signup' && (
+                    <>
+                      <div>
+                        <label className="block text-xs font-bold uppercase tracking-wider mb-1.5">
+                          {lang === 'en' ? 'Full Name' : 'पूरा नाम'} *
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={authForm.fullName}
+                          onChange={(e) => setAuthForm({ ...authForm, fullName: e.target.value })}
+                          placeholder={lang === 'en' ? 'Your Full Name' : 'तपाईंको पूरा नाम'}
+                          className={`w-full px-4 py-3 rounded-xl text-base border transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-[#0056B3] focus:border-[#0056B3] ${
+                            isDark
+                              ? 'bg-slate-950 border-slate-800 text-white'
+                              : 'bg-slate-50 border-slate-300 text-slate-900'
+                          }`}
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold uppercase tracking-wider mb-1.5">
+                          {lang === 'en' ? 'Contact Number' : 'सम्पर्क नम्बर'} *
+                        </label>
+                        <input
+                          type="tel"
+                          required
+                          value={authForm.phone}
+                          onChange={(e) => setAuthForm({ ...authForm, phone: e.target.value })}
+                          placeholder="+977 98XXXXXXXX"
+                          className={`w-full px-4 py-3 rounded-xl text-base border transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-[#0056B3] focus:border-[#0056B3] ${
+                            isDark
+                              ? 'bg-slate-950 border-slate-800 text-white'
+                              : 'bg-slate-50 border-slate-300 text-slate-900'
+                          }`}
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold uppercase tracking-wider mb-1.5">
+                          {lang === 'en' ? 'Address' : 'ठेगाना'}
+                        </label>
+                        <input
+                          type="text"
+                          value={authForm.address}
+                          onChange={(e) => setAuthForm({ ...authForm, address: e.target.value })}
+                          placeholder={lang === 'en' ? 'Your address' : 'तपाईंको ठेगाना'}
+                          className={`w-full px-4 py-3 rounded-xl text-base border transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-[#0056B3] focus:border-[#0056B3] ${
+                            isDark
+                              ? 'bg-slate-950 border-slate-800 text-white'
+                              : 'bg-slate-50 border-slate-300 text-slate-900'
+                          }`}
+                        />
+                      </div>
+                    </>
+                  )}
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider mb-1.5">
+                      {lang === 'en' ? 'Email Address' : 'इमेल ठेगाना'} *
+                    </label>
+                    <input
+                      type="email"
+                      required
+                      value={authForm.email}
+                      onChange={(e) => setAuthForm({ ...authForm, email: e.target.value })}
+                      placeholder="you@example.com"
+                      className={`w-full px-4 py-3 rounded-xl text-base border transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-[#0056B3] focus:border-[#0056B3] ${
+                        isDark
+                          ? 'bg-slate-950 border-slate-800 text-white'
+                          : 'bg-slate-50 border-slate-300 text-slate-900'
+                      }`}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider mb-1.5">
+                      {lang === 'en' ? 'Password' : 'पासवर्ड'} *
+                    </label>
+                    <input
+                      type="password"
+                      required
+                      minLength={authMode === 'signup' ? 8 : 1}
+                      value={authForm.password}
+                      onChange={(e) => setAuthForm({ ...authForm, password: e.target.value })}
+                      placeholder="••••••••"
+                      className={`w-full px-4 py-3 rounded-xl text-base border transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-[#0056B3] focus:border-[#0056B3] ${
+                        isDark
+                          ? 'bg-slate-950 border-slate-800 text-white'
+                          : 'bg-slate-50 border-slate-300 text-slate-900'
+                      }`}
+                    />
+                  </div>
+                  {authMode === 'signup' && (
+                    <div>
+                      <label className="block text-xs font-bold uppercase tracking-wider mb-1.5">
+                        {lang === 'en' ? 'Retype Password' : 'पासवर्ड फेरि लेख्नुहोस्'} *
+                      </label>
+                      <input
+                        type="password"
+                        required
+                        minLength={8}
+                        value={authForm.confirmPassword}
+                        onChange={(e) => setAuthForm({ ...authForm, confirmPassword: e.target.value })}
+                        placeholder="••••••••"
+                        className={`w-full px-4 py-3 rounded-xl text-base border transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-[#0056B3] focus:border-[#0056B3] ${
+                          isDark
+                            ? 'bg-slate-950 border-slate-800 text-white'
+                            : 'bg-slate-50 border-slate-300 text-slate-900'
+                        }`}
+                      />
+                    </div>
+                  )}
+
+                  {authError && (
+                    <p className="text-sm font-semibold text-red-500">{authError}</p>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={authLoading}
+                    className="inline-flex items-center justify-center gap-2 w-full px-7 py-3 rounded-xl text-base font-bold text-slate-950 bg-[#1DB954] hover:bg-emerald-400 hover:-translate-y-0.5 hover:shadow-lg active:translate-y-0 shadow-md transition-all duration-300 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                  >
+                    <span>
+                      {authLoading
+                        ? lang === 'en' ? 'Please wait…' : 'कृपया प्रतीक्षा गर्नुहोस्…'
+                        : authMode === 'signup'
+                          ? lang === 'en' ? 'Create Account' : 'खाता सिर्जना गर्नुहोस्'
+                          : lang === 'en' ? 'Login' : 'लग इन'}
+                    </span>
+                  </button>
+                </form>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* =====================================================================
           TOP NAVIGATION BAR (Sticky, Responsive, EN/NE & Dark/Light Toggles)
          ===================================================================== */}
       <header
@@ -2050,12 +2438,18 @@ export default function App() {
                 {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
               </button>
 
-              {/* Primary CTA Button */}
+              {/* Login / Sign Up CTA Button */}
               <button
-                onClick={() => setActivePage('contact')}
+                onClick={() => setAuthModalOpen(true)}
                 className="hidden lg:inline-flex shrink-0 items-center gap-1.5 px-3 xl:px-4 py-2 rounded-lg text-base lg:text-[1.0625rem] xl:text-lg font-semibold leading-6 whitespace-nowrap text-white bg-[#0056B3] hover:bg-blue-700 shadow-sm transition-all cursor-pointer"
               >
-                <span>{t.nav.cta}</span>
+                <span>
+                  {authUser
+                    ? authUser.name?.split(' ')[0] || authUser.email
+                    : lang === 'en'
+                      ? 'Login / Sign Up'
+                      : 'लग इन / साइन अप'}
+                </span>
                 <ArrowRight className="w-4 h-4" />
               </button>
 
@@ -2101,10 +2495,14 @@ export default function App() {
               ))}
               <div className="pt-2 px-2">
                 <button
-                  onClick={() => setActivePage('contact')}
+                  onClick={() => { setMobileMenuOpen(false); setAuthModalOpen(true); }}
                   className="w-full min-w-0 py-2.5 px-3 rounded-lg text-base font-semibold leading-6 whitespace-normal break-words text-slate-950 bg-[#1DB954] hover:bg-emerald-400 transition-colors"
                 >
-                  {t.nav.cta}
+                  {authUser
+                    ? authUser.name?.split(' ')[0] || authUser.email
+                    : lang === 'en'
+                      ? 'Login / Sign Up'
+                      : 'लग इन / साइन अप'}
                 </button>
               </div>
             </div>
@@ -2229,85 +2627,20 @@ export default function App() {
                     </div>
                   </Reveal>
 
-                  {/* Right Interactive Showcase Dashboard Mockup */}
+                  {/* Right Showcase — admin-managed image only */}
                   <Reveal className="lg:col-span-5" delay={220}>
-                    <div
-                      className={`rounded-2xl border p-8 sm:p-10 shadow-xl relative ${
-                        isDark
-                          ? 'bg-slate-900 border-slate-800 shadow-black/40'
-                          : 'bg-white border-slate-200/90 shadow-blue-900/5'
-                      }`}
-                    >
-                      {/* Top Bar Accent */}
-                      <div className="flex items-center justify-between pb-4 mb-4 border-b border-slate-200/60 dark:border-slate-800">
-                        <div className="flex items-center gap-2">
-                          <span className="w-3 h-3 rounded-full bg-[#0056B3]" />
-                          <span className="w-3 h-3 rounded-full bg-[#1DB954]" />
-                          <span className="text-sm font-bold uppercase tracking-wider opacity-80 ml-1">
-                            Growaansh Daily Feed
-                          </span>
+                    {t.hero.liveFeedImage ? (
+                      <div className="overflow-hidden">
+                        <div className="hero-image-drift">
+                          <img
+                            src={t.hero.liveFeedImage}
+                            alt="Growaansh services"
+                            className="w-full h-auto sm:h-[60vh] lg:h-[70vh] object-contain drop-shadow-[0_24px_50px_rgba(15,23,42,0.16)] transition-transform duration-700 ease-out hover:scale-105"
+                            loading="lazy"
+                          />
                         </div>
-                        <span className="px-2.5 py-1 text-xs lg:text-sm font-bold rounded-full bg-[#1DB954]/15 text-emerald-700 dark:text-emerald-300">
-                          LIVE UPDATES
-                        </span>
                       </div>
-
-                      {/* Featured Mini Blog Card Inside Hero */}
-                      <div className="space-y-4">
-                        {blogs.slice(0, 2).map((b) => (
-                          <div
-                            key={b.id}
-                            onClick={() => openBlogPost(b)}
-                            onKeyDown={(event) => {
-                              if (event.key === 'Enter' || event.key === ' ') {
-                                event.preventDefault();
-                                openBlogPost(b);
-                              }
-                            }}
-                            role="button"
-                            tabIndex={0}
-                            aria-label={lang === 'en' ? b.titleEn : b.titleNe}
-                            className={`p-5 rounded-xl border transition-all cursor-pointer group ${
-                              isDark
-                                ? 'bg-slate-950/70 border-slate-800 hover:border-[#1DB954]'
-                                : 'bg-slate-50 border-slate-200/80 hover:border-[#0056B3] hover:bg-white'
-                            }`}
-                          >
-                            <div className="flex items-center justify-between gap-2 text-sm lg:text-base mb-2">
-                              <span className="font-bold text-[#0056B3] dark:text-[#1DB954]">
-                                {b.category}
-                              </span>
-                              <span className={textMuted}>{b.date}</span>
-                            </div>
-                            <h3 className="font-bold text-lg sm:text-xl lg:text-2xl leading-snug line-clamp-2 group-hover:text-[#0056B3] dark:group-hover:text-[#1DB954] transition-colors">
-                              {lang === 'en' ? b.titleEn : b.titleNe}
-                            </h3>
-                            <div className="mt-3 inline-flex items-center gap-1 text-sm lg:text-base font-semibold text-emerald-700 dark:text-emerald-400">
-                              <span>{t.blogs.readMore}</span>
-                              <ChevronRight className="w-3.5 h-3.5" />
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-
-                      {/* Quick Multipurpose Tags */}
-                      <div className="mt-5 pt-4 border-t border-slate-200/60 dark:border-slate-800 flex flex-wrap gap-2">
-                        {['Graphic Design', 'Digital Ads', 'Events', 'Web & IT', 'Public Speaking'].map(
-                          (chip) => (
-                            <span
-                              key={chip}
-                              className={`px-3 py-1.5 rounded-md text-sm font-medium ${
-                                isDark
-                                  ? 'bg-slate-800 text-slate-300'
-                                  : 'bg-blue-50 text-[#0056B3]'
-                              }`}
-                            >
-                              {chip}
-                            </span>
-                          )
-                        )}
-                      </div>
-                    </div>
+                    ) : null}
                   </Reveal>
                 </div>
               </div>
@@ -2414,6 +2747,57 @@ export default function App() {
                 </Reveal>
               </div>
             </section>
+
+            {/* CUSTOMER TESTIMONIALS */}
+            {TESTIMONIALS.length > 0 && (
+              <section className="py-16 lg:py-20 border-t border-slate-200/60 dark:border-slate-800/80">
+                <div className="site-container">
+                  <div className="text-center max-w-3xl mx-auto mb-12">
+                    <span className="text-lg sm:text-xl lg:text-2xl font-extrabold uppercase tracking-widest text-[#0056B3] dark:text-[#1DB954]">
+                      {lang === 'en' ? 'Testimonials' : 'ग्राहकहरूको प्रतिक्रिया'}
+                    </span>
+                    <h2 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold leading-tight mt-2">
+                      {lang === 'en'
+                        ? 'What Our Customers Say'
+                        : 'हाम्रा ग्राहकहरूले के भन्छन्'}
+                    </h2>
+                    <p className={`mt-4 text-base lg:text-lg leading-relaxed ${textMuted}`}>
+                      {lang === 'en'
+                        ? 'Real feedback from businesses and events we have had the privilege to work with.'
+                        : 'हामीसँग काम गर्ने व्यवसाय र कार्यक्रमहरूबाट वास्तविक प्रतिक्रिया।'}
+                    </p>
+                  </div>
+
+                  <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-8">
+                    {TESTIMONIALS.map((item, index) => (
+                      <figure
+                        key={item.id}
+                        className={`group rounded-3xl border p-6 lg:p-8 flex flex-col transition-all duration-300 hover:-translate-y-1 hover:shadow-xl ${bgCard}`}
+                        style={{ animation: `profileBoxFadeIn .55s ease-out ${index * 90}ms both` }}
+                      >
+                        <div className="flex items-center gap-1 mb-4">
+                          {Array.from({ length: item.rating || 5 }).map((_, i) => (
+                            <Star key={i} className="w-4 h-4 fill-[#F5A623] text-[#F5A623]" />
+                          ))}
+                        </div>
+                        <blockquote className={`text-[0.9375rem] lg:text-base leading-relaxed flex-1 ${textMuted}`}>
+                          “{lang === 'en' ? item.textEn : item.textNe}”
+                        </blockquote>
+                        <figcaption className="mt-6 pt-4 border-t border-slate-200/60 dark:border-slate-800">
+                          <p className="font-bold text-base">{item.name}</p>
+                          <p className="text-sm font-semibold text-[#0056B3] dark:text-[#1DB954]">
+                            {lang === 'en' ? item.roleEn : item.roleNe}
+                          </p>
+                          <p className={`text-xs mt-1 ${textMuted}`}>
+                            {[item.location, item.service].filter(Boolean).join(' · ')}
+                          </p>
+                        </figcaption>
+                      </figure>
+                    ))}
+                  </div>
+                </div>
+              </section>
+            )}
 
             {/* TEAM MEMBERS */}
             {teamMembers.length > 0 && (
@@ -2541,12 +2925,12 @@ export default function App() {
         {activePage === 'about' && (
           <section className="py-14 sm:py-20">
             <div className="site-container space-y-14">
-              <div className="max-w-3xl space-y-4">
-                <span className="text-xs font-extrabold uppercase tracking-widest text-[#1DB954]">
+              <div className="max-w-3xl mx-auto text-center space-y-4">
+                <span className="text-sm sm:text-base lg:text-lg font-extrabold uppercase tracking-widest text-[#1DB954]">
                   {t.about.tag}
                 </span>
-                <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold leading-tight">{t.about.title}</h1>
-                <p className={`text-base lg:text-lg leading-relaxed ${textMuted}`}>{t.about.lead}</p>
+                <h1 className="text-3xl sm:text-4xl lg:text-6xl font-extrabold leading-tight">{t.about.title}</h1>
+                <p className="text-base lg:text-xl leading-relaxed font-bold text-[#0056B3] dark:text-blue-400 max-w-2xl mx-auto">{t.about.lead}</p>
               </div>
 
               <div className="grid md:grid-cols-2 gap-6">
@@ -2741,11 +3125,11 @@ export default function App() {
             <div className="site-container space-y-10">
               <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
                 <div className="max-w-2xl">
-                  <span className="text-xs font-extrabold uppercase tracking-widest text-[#1DB954]">
+                  <span className="text-sm sm:text-base lg:text-lg font-extrabold uppercase tracking-widest text-[#1DB954]">
                     {t.blogs.tag}
                   </span>
-                  <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold leading-tight mt-1">{t.blogs.title}</h1>
-                  <p className={`mt-3 text-base lg:text-lg leading-relaxed ${textMuted}`}>{t.blogs.subtitle}</p>
+                  <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold leading-tight mt-1 sm:whitespace-nowrap">{t.blogs.title}</h1>
+                  <p className="mt-3 text-base lg:text-lg leading-relaxed font-bold text-[#0056B3] dark:text-blue-400">{t.blogs.subtitle}</p>
                 </div>
 
                 {/* Search Box */}
@@ -2843,11 +3227,11 @@ export default function App() {
           <section className="py-14 sm:py-20">
             <div className="site-container space-y-10">
               <div className="text-center max-w-2xl mx-auto">
-                <span className="text-xs font-extrabold uppercase tracking-widest text-[#1DB954]">
+                <span className="text-sm sm:text-base lg:text-lg font-extrabold uppercase tracking-widest text-[#1DB954]">
                   {t.gallery.tag}
                 </span>
-                <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold leading-tight mt-2">{t.gallery.title}</h1>
-                <p className={`mt-3 text-base lg:text-lg leading-relaxed ${textMuted}`}>{t.gallery.subtitle}</p>
+                <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold leading-tight mt-2 sm:whitespace-nowrap">{t.gallery.title}</h1>
+                <p className="mt-3 text-base lg:text-lg leading-relaxed font-bold text-[#0056B3] dark:text-blue-400">{t.gallery.subtitle}</p>
               </div>
 
               <div className="flex flex-wrap justify-center gap-2">
@@ -2959,14 +3343,14 @@ export default function App() {
           <section className="py-14 sm:py-20">
             <div className="site-container">
               <div
-                className="profile-box-enter max-w-2xl mb-12"
+                className="profile-box-enter max-w-2xl mx-auto text-center mb-12"
                 style={{ animation: 'profileBoxFadeIn .55s ease-out 0ms both' }}
               >
-                <span className="text-xs font-extrabold uppercase tracking-widest text-[#1DB954]">
+                <span className="text-base sm:text-lg lg:text-xl font-extrabold uppercase tracking-widest text-[#1DB954]">
                   {t.contact.tag}
                 </span>
                 <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold leading-tight mt-1">{t.contact.title}</h1>
-                <p className={`mt-3 text-base lg:text-lg leading-relaxed ${textMuted}`}>{t.contact.subtitle}</p>
+                <p className="mt-3 text-base lg:text-lg leading-relaxed font-bold text-[#0056B3] dark:text-blue-400">{t.contact.subtitle}</p>
               </div>
 
               <div className="grid lg:grid-cols-12 gap-8">
@@ -3762,75 +4146,13 @@ export default function App() {
         <div className="site-container py-10 sm:py-14">
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-8 xl:gap-10">
             {/* Brand Column */}
-            <div className="lg:col-span-4 space-y-4">
+            <div className="lg:col-span-5 space-y-4">
               <GrowaanshLogo isDark={true} brandConfig={brandConfig} />
               <p className="text-base lg:text-lg text-slate-200 leading-relaxed">{t.footer.desc}</p>
               <div className="flex items-start gap-2 text-sm sm:text-base lg:text-[1.0625rem] text-emerald-300 font-semibold leading-relaxed">
                 <MapPin className="w-4 h-4 shrink-0" />
                 <span>Butwal Sub-Metropolitan City - 11, Rupandehi, Nepal</span>
               </div>
-            </div>
-
-            {/* Quick Links */}
-            <div className="lg:col-span-2 space-y-3">
-              <h4 className="text-base lg:text-lg font-extrabold uppercase tracking-wider text-white">
-                {t.footer.quickLinks}
-              </h4>
-              <ul className="space-y-2 text-base lg:text-[1.0625rem] leading-7 text-slate-200">
-                {navItems.map((item) => (
-                  <li key={item.key}>
-                    <button
-                      onClick={() => setActivePage(item.key)}
-                      className="hover:text-[#1DB954] transition-colors cursor-pointer"
-                    >
-                      {item.label}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            {/* Services Links */}
-            <div className="lg:col-span-3 space-y-3">
-              <h4 className="text-base lg:text-lg font-extrabold uppercase tracking-wider text-white">
-                {t.footer.ourServices}
-              </h4>
-              <ul className="space-y-2 text-base lg:text-[1.0625rem] leading-7 text-slate-200">
-                {t.servicesSection.items.slice(0, 5).map((s) => (
-                  <li key={s.id}>
-                    <button
-                      onClick={() => setActivePage('services')}
-                      className="hover:text-[#1DB954] transition-colors text-left cursor-pointer"
-                    >
-                      {s.title}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            {/* Newsletter Column */}
-            <div className="lg:col-span-3 space-y-3">
-              <h4 className="text-base lg:text-lg font-extrabold uppercase tracking-wider text-white">
-                {t.footer.newsletterTitle}
-              </h4>
-              <p className="text-base lg:text-lg text-slate-200 leading-relaxed">{t.footer.newsletterDesc}</p>
-              <form onSubmit={handleNewsletterSubmit} className="flex gap-2">
-                <input
-                  type="email"
-                  required
-                  value={newsletterEmail}
-                  onChange={(e) => setNewsletterEmail(e.target.value)}
-                  placeholder="Email address"
-                  className="w-full min-w-0 px-3 py-2.5 rounded-lg text-base bg-white/10 border border-white/20 text-white placeholder-slate-300 focus:outline-none focus:border-[#1DB954]"
-                />
-                <button
-                  type="submit"
-                  className="px-3.5 py-2.5 rounded-lg text-sm sm:text-base lg:text-[1.0625rem] font-bold bg-[#1DB954] hover:bg-emerald-400 text-slate-950 shrink-0 transition-colors cursor-pointer"
-                >
-                  {t.footer.subscribeBtn}
-                </button>
-              </form>
               {t.footer.socialLinks && (
                 <div className="flex flex-wrap items-center gap-2 pt-2">
                   <SocialLink
@@ -3866,6 +4188,45 @@ export default function App() {
                 </div>
               )}
             </div>
+
+            {/* Quick Links */}
+            <div className="lg:col-span-2 space-y-3">
+              <h4 className="text-base lg:text-lg font-extrabold uppercase tracking-wider text-white">
+                {t.footer.quickLinks}
+              </h4>
+              <ul className="space-y-2 text-base lg:text-[1.0625rem] leading-7 text-slate-200">
+                {navItems.map((item) => (
+                  <li key={item.key}>
+                    <button
+                      onClick={() => setActivePage(item.key)}
+                      className="hover:text-[#1DB954] transition-colors cursor-pointer"
+                    >
+                      {item.label}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            {/* Services Links */}
+            <div className="lg:col-span-5 space-y-3">
+              <h4 className="text-base lg:text-lg font-extrabold uppercase tracking-wider text-white">
+                {t.footer.ourServices}
+              </h4>
+              <ul className="space-y-2 text-base lg:text-[1.0625rem] leading-7 text-slate-200">
+                {t.servicesSection.items.slice(0, 5).map((s) => (
+                  <li key={s.id}>
+                    <button
+                      onClick={() => setActivePage('services')}
+                      className="hover:text-[#1DB954] transition-colors text-left cursor-pointer"
+                    >
+                      {s.title}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
           </div>
 
           {/* Bottom Bar */}
