@@ -2955,7 +2955,7 @@ export default function App() {
               <div className="site-container relative">
                 <div className="grid lg:grid-cols-12 gap-12 items-center">
                   {/* Left Text Column */}
-                  <Reveal className="lg:col-span-7 space-y-6" delay={100}>
+                  <Reveal className="lg:col-span-6 xl:col-span-7 space-y-6" delay={100}>
                     <div
                       className={`inline-flex items-center gap-2.5 px-5 py-2 rounded-full text-sm lg:text-base font-bold border ${
                         isDark
@@ -3020,14 +3020,14 @@ export default function App() {
                   </Reveal>
 
                   {/* Right Showcase — admin-managed image only */}
-                  <Reveal className="lg:col-span-5" delay={220}>
+                  <Reveal className="lg:col-span-6 xl:col-span-5" delay={220}>
                     {t.hero.liveFeedImage ? (
-                      <div className="overflow-hidden">
-                        <div className="hero-image-drift">
+                      <div className="overflow-hidden flex justify-center">
+                        <div className="hero-image-drift w-full max-w-md sm:max-w-lg lg:max-w-none">
                           <img
                             src={t.hero.liveFeedImage}
                             alt="Growaansh services"
-                            className="w-full h-auto sm:h-[60vh] lg:h-[70vh] object-contain drop-shadow-[0_24px_50px_rgba(15,23,42,0.16)] transition-transform duration-700 ease-out hover:scale-105"
+                            className="w-full h-[42vh] sm:h-[50vh] lg:h-[62vh] xl:h-[68vh] object-contain drop-shadow-[0_24px_50px_rgba(15,23,42,0.16)] transition-transform duration-700 ease-out hover:scale-105"
                             loading="lazy"
                           />
                         </div>

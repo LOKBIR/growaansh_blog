@@ -403,6 +403,30 @@ app.post('/api/admin/notifications/read-all', requireAdmin, async (_req, res, ne
   }
 });
 
+app.delete('/api/admin/notifications', requireAdmin, async (_req, res, next) => {
+  try {
+    await pool.query('DELETE FROM admin_notifications');
+    res.status(204).end();
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.delete('/api/admin/notifications/:id', requireAdmin, async (req, res, next) => {
+  const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id) || id <= 0) {
+    return res.status(400).json({ error: 'A valid notification ID is required.' });
+  }
+
+  try {
+    const result = await pool.query('DELETE FROM admin_notifications WHERE id = $1 RETURNING id', [id]);
+    if (!result.rows[0]) return res.status(404).json({ error: 'Notification not found.' });
+    res.status(204).end();
+  } catch (error) {
+    next(error);
+  }
+});
+
 app.get('/api/notices', async (_req, res, next) => {
   try {
     const result = await pool.query(

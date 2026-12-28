@@ -1819,50 +1819,45 @@ export default function AdminPanel({ onNavigateToLanding, onLogout }) {
     }
   };
 
-  const handleMarkNotificationRead = async (notification) => {
-    if (!notification.unread) return;
-
-    setNotifications((prev) =>
-      prev.map((item) => (item.id === notification.id ? { ...item, unread: false } : item))
-    );
+  const handleDeleteNotification = async (notification) => {
+    const previousNotifications = notifications;
+    setNotifications((prev) => prev.filter((item) => item.id !== notification.id));
 
     try {
-      const response = await fetch(`/api/admin/notifications/${notification.id}/read`, {
-        method: 'PATCH',
+      const response = await fetch(`/api/admin/notifications/${notification.id}`, {
+        method: 'DELETE',
         credentials: 'same-origin',
       });
       if (!response.ok) {
         const result = await response.json();
-        throw new Error(result.error || 'Could not mark notification as read.');
+        throw new Error(result.error || 'Could not delete notification.');
       }
     } catch (error) {
-      console.error('Unable to mark notification as read:', error);
-      setNotifications((prev) =>
-        prev.map((item) => (item.id === notification.id ? { ...item, unread: true } : item))
-      );
-      showToast(lang === 'en' ? 'Could not update the notification.' : 'सूचना अद्यावधिक गर्न सकिएन।');
+      console.error('Unable to delete notification:', error);
+      setNotifications(previousNotifications);
+      showToast(lang === 'en' ? 'Could not delete the notification.' : 'सूचना हटाउन सकिएन।');
     }
   };
 
-  const handleMarkAllNotificationsRead = async () => {
-    if (unreadNotifCount === 0) return;
+  const handleClearAllNotifications = async () => {
+    if (notifications.length === 0) return;
 
     const previousNotifications = notifications;
-    setNotifications((prev) => prev.map((item) => ({ ...item, unread: false })));
+    setNotifications([]);
 
     try {
-      const response = await fetch('/api/admin/notifications/read-all', {
-        method: 'POST',
+      const response = await fetch('/api/admin/notifications', {
+        method: 'DELETE',
         credentials: 'same-origin',
       });
       if (!response.ok) {
         const result = await response.json();
-        throw new Error(result.error || 'Could not mark notifications as read.');
+        throw new Error(result.error || 'Could not clear notifications.');
       }
     } catch (error) {
-      console.error('Unable to mark all notifications as read:', error);
+      console.error('Unable to clear notifications:', error);
       setNotifications(previousNotifications);
-      showToast(lang === 'en' ? 'Could not update notifications.' : 'सूचनाहरू अद्यावधिक गर्न सकिएन।');
+      showToast(lang === 'en' ? 'Could not clear notifications.' : 'सूचनाहरू हटाउन सकिएन।');
     }
   };
 
@@ -2894,13 +2889,13 @@ export default function AdminPanel({ onNavigateToLanding, onLogout }) {
                       <Bell className="w-4 h-4 text-rose-500" />
                       <span>{lang === 'en' ? 'Notifications' : 'नोटिफिकेसनहरू'}</span>
                     </h3>
-                    {unreadNotifCount > 0 && (
+                    {notifications.length > 0 && (
                       <button
                         type="button"
-                        onClick={handleMarkAllNotificationsRead}
+                        onClick={handleClearAllNotifications}
                         className="text-xs font-bold text-[#0056B3] dark:text-[#1DB954] hover:underline cursor-pointer"
                       >
-                        {lang === 'en' ? 'Mark all read' : 'सबै पढिएको चिन्ह लगाउनुहोस्'}
+                        {lang === 'en' ? 'Clear all' : 'सबै हटाउनुहोस्'}
                       </button>
                     )}
                   </div>
@@ -2909,7 +2904,7 @@ export default function AdminPanel({ onNavigateToLanding, onLogout }) {
                     {notifications.map((n) => (
                       <div
                         key={n.id}
-                        onClick={() => handleMarkNotificationRead(n)}
+                        onClick={() => handleDeleteNotification(n)}
                         className={`p-3.5 rounded-xl border flex items-start justify-between gap-3 cursor-pointer transition-colors ${
                           n.unread
                             ? isDark
